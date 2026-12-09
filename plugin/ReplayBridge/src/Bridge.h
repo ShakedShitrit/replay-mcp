@@ -1,0 +1,121 @@
+#pragma once
+
+#include "Dispatcher.h"
+#include "Reflection.h"
+
+class PipeServer;
+class ScanJob;
+
+// Rotations cross the wire in degrees; Unreal uses 65536 units per turn.
+constexpr float kRotUnitsToDeg = 360.0f / 65536.0f;
+constexpr float kUuPerSecToKph = 0.036f;
+
+// CameraHold pins the replay camera to a pose, re-applied every frame.
+struct CameraHold
+{
+    bool active = false;
+    std::optional<Vector> location;
+    std::optional<Rotator> rotation;
+    std::optional<float> fov;
+};
+
+// Bridge is the context every handler works with. Game thread only.
+struct Bridge
+{
+    std::shared_ptr<GameWrapper> gw;
+    std::shared_ptr<CVarManagerWrapper> cv;
+    Dispatcher& rpc;
+    PipeServer* server = nullptr;
+
+    CameraHold camera_hold;
+    bool telemetry_on = false;
+    bool telemetry_changes_only = false;
+    int telemetry_last_frame = -1;
+    Reflection reflection;
+    // Reflect returns the initialised reflection layer or throws kUnavailable.
+    Reflection& Reflect();
+    ScanJob* active_scan = nullptr;
+
+    // The last healthy replay seen. Seeking reopens this file (in-place skips
+    // leave the replay without a game event), so it must survive a reload.
+    std::string last_file;
+    // Map to show the replay on ("" = the replay's own); reopens keep it.
+    std::string map_override;
+    std::string last_id;
+    float last_fps = 30.0f;
+    // Remember records the open replay's file/id/fps; called when a replay appears.
+    void Remember();
+    // ReplayReady reports whether replay `id` (any, if empty) is fully playing:
+    // game event present, ids match, viewer data available.
+    [[nodiscard]] bool ReplayReady(const std::string& id) const;
+    // Reopen restarts the remembered replay at `frame` (as start time frame/fps).
+    void Reopen(int frame) const;
+    // Display-name overrides by player unique id, re-applied whenever nameplates refresh.
+    std::map<std::string, std::string> renames;
+    // Names before the first rename, so restoring doesn't read back the overridden name.
+    std::map<std::string, std::string> original_names;
+    // Hidden HUD parts requested through hud.set; reopens (seeks) rebuild the HUD visible,
+    // so KeepHud re-applies this to each new HUD. Empty = nothing hidden.
+    json hud_state;
+    uintptr_t hud_applied_to = 0;
+
+    // Replay returns the playing replay or throws kNotInReplay.
+    ReplayServerWrapper Replay() const;
+    // Viewer returns the replay viewer data (speed, pause, HUD, camera mode) or throws.
+    ReplayViewerDataWrapper Viewer() const;
+    // Camera returns the active camera or throws.
+    CameraWrapper Camera() const;
+    // FindPri finds a player by name (case-insensitive) or throws kInvalidParams.
+    PriWrapper FindPri(const std::string& name) const;
+
+    void Emit(const std::string& event, json data) const;
+    void Log(const std::string& msg) const;
+    void ApplyCameraHold();
+    // ReleaseCamera drops the hold and undoes the FOV lock a held fov leaves behind.
+    void ReleaseCamera();
+    void ApplyRenames();
+};
+
+// ReplayInfo describes the open replay: ids, length, playhead, clock, speed, score.
+json ReplayInfo(const Bridge& b);
+std::wstring Utf8ToWide(const std::string& s);
+
+json ToJson(const Vector& v);
+// RenderedFov is the FOV the game draws with: a locked FOV overrides the POV's.
+float RenderedFov(CameraWrapper cam);
+json RotToJson(const Rotator& r);
+Vector VecFromJson(const json& j);
+Rotator RotFromJson(const json& j);
+std::string PriName(PriWrapper pri);
+std::string PriId(PriWrapper pri);
+json PriToJson(PriWrapper pri);
+
+// Param helpers that throw kInvalidParams with a clear message.
+template <typename T>
+T Param(const json& params, const char* key)
+{
+    if (!params.contains(key))
+        throw RpcError(rpc::kInvalidParams, std::string("missing param: ") + key);
+    return params.at(key).get<T>();
+}
+
+template <typename T>
+T ParamOr(const json& params, const char* key, T fallback)
+{
+    return params.contains(key) && !params.at(key).is_null() ? params.at(key).get<T>() : fallback;
+}
+
+void RegisterReplayHandlers(Bridge& b);
+void RegisterSceneHandlers(Bridge& b);
+void RegisterCameraHandlers(Bridge& b);
+void RegisterMiscHandlers(Bridge& b);
+void RegisterDebugHandlers(Bridge& b);
+void RegisterFxHandlers(Bridge& b);
+void RegisterTelemetryHandlers(Bridge& b);
+void TelemetryTick(Bridge& b);
+// KeepHud re-applies hud_state once a reopened replay has a new HUD.
+void KeepHud(Bridge& b);
+void TelemetryTouch(Bridge& b, CarWrapper car);
+double WallMs();
+// WaitForDebugScans blocks (up to 30 s) until background memory scans finish.
+void WaitForDebugScans();

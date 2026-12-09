@@ -1,0 +1,6 @@
+bin/
+*.exe
+plugin/**/x64/
+plugin/**/.vs/
+plugin/**/vcpkg_installed/
+plugin/**/build/
