@@ -126,6 +126,12 @@ void RegisterMiscHandlers(Bridge& b)
     b.rpc.Register("console.exec", "Run a BakkesMod console command {command}",
                    [&b](const json& p, const Responder& r) {
                        const auto cmd = Param<std::string>(p, "command");
+                       // The debug gate and plugin loading stay with the user (F6 console),
+                       // so an RPC client can't unlock memory access or load other DLLs.
+                       auto first = cmd.substr(0, cmd.find_first_of(" \t;"));
+                       std::ranges::transform(first, first.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                       if (cmd.find(';') != std::string::npos || first == "replaybridge_debug" || first == "plugin")
+                           throw RpcError(rpc::kInvalidParams, "console.exec can't run '" + first + "' or chained commands; use the F6 console");
                        b.cv->executeCommand(cmd, false);
                        r.Ok({{"executed", cmd}});
                    });

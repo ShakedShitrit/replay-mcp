@@ -39,3 +39,16 @@ func TestResumeWall(t *testing.T) {
 		t.Error("resume found while paused")
 	}
 }
+
+func TestSafeName(t *testing.T) {
+	for _, s := range []string{"test_goal2_v7", "47AA008211F1F0DEFB935084F4D6E9E4", "my clip.v2"} {
+		if !SafeName(s) {
+			t.Errorf("SafeName(%q) = false", s)
+		}
+	}
+	for _, s := range []string{"", ".", "..", `..\x`, "../x", `C:\x`, "a/b", "a\x00b"} {
+		if SafeName(s) {
+			t.Errorf("SafeName(%q) = true", s)
+		}
+	}
+}

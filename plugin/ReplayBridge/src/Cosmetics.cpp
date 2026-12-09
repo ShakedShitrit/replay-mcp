@@ -99,11 +99,29 @@ json ColorSet(const std::vector<pluginsdk::PaintFinishColor>& set)
     return out;
 }
 
+// ResolveTexture finds a pack's texture file next to its JSON or under the decal
+// root. Packs are downloaded files, so the path must be relative and must stay
+// inside the folder it resolves against.
 std::filesystem::path ResolveTexture(const std::string& file, const std::filesystem::path& json_dir, const std::filesystem::path& root)
 {
+    const std::filesystem::path rel(file);
+    if (rel.empty() || rel.is_absolute() || rel.has_root_name() || rel.has_root_directory())
+        return {};
+    std::error_code ec;
     for (const auto& base : {json_dir, root})
-        if (auto p = base / file; std::filesystem::is_regular_file(p))
+    {
+        const auto dir = std::filesystem::weakly_canonical(base, ec);
+        if (ec)
+            continue;
+        const auto p = std::filesystem::weakly_canonical(dir / rel, ec);
+        if (ec)
+            continue;
+        const auto inside = p.lexically_relative(dir);
+        if (inside.empty() || *inside.begin() == "..")
+            continue;
+        if (std::filesystem::is_regular_file(p, ec))
             return p;
+    }
     return {};
 }
 

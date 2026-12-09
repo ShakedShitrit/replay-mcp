@@ -119,6 +119,13 @@ func (d *Deps) recordClip(ctx context.Context, _ *mcp.CallToolRequest, a recordA
 		}
 		start, end, anchor = w.StartFrame, w.EndFrame, w.AnchorFrame
 	}
+	if a.Name != "" && !clip.SafeName(a.Name) {
+		return nil, nil, fmt.Errorf("name must be a plain file name (letters, digits, space, _ - .), got %q", a.Name)
+	}
+	dir := idx.ReplayID
+	if !clip.SafeName(dir) {
+		dir = idx.Hash
+	}
 	rec := &clip.Recorder{
 		Bridge: d.Bridge, OBS: d.OBS, FFmpeg: d.Config.FFmpegPath, Encoder: d.Config.Recorder.Encoder,
 		Width: d.Config.Recorder.Width, Height: d.Config.Recorder.Height, FPS: d.Config.Recorder.FPS,
@@ -127,7 +134,7 @@ func (d *Deps) recordClip(ctx context.Context, _ *mcp.CallToolRequest, a recordA
 		ReplayID: idx.ReplayID, ReplayPath: idx.Path, MapName: idx.MapName,
 		StartFrame: start, EndFrame: end, AnchorFrame: anchor,
 		Speed: a.Speed, CleanHUD: !a.KeepHUD, Name: a.Name,
-		OutDir: filepath.Join(d.Config.Workspace, "clips", idx.ReplayID),
+		OutDir: filepath.Join(d.Config.Workspace, "clips", dir),
 	})
 	if err != nil {
 		return nil, nil, err

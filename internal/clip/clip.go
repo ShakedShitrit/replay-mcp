@@ -220,6 +220,12 @@ func (r *Recorder) Record(ctx context.Context, req Request) (res *Result, err er
 	name := req.Name
 	if name == "" {
 		name = fmt.Sprintf("%s_%d-%d", shortID(req.ReplayID), req.StartFrame, req.EndFrame)
+		if !SafeName(name) {
+			name = fmt.Sprintf("clip_%d-%d", req.StartFrame, req.EndFrame)
+		}
+	}
+	if !SafeName(name) {
+		return nil, fmt.Errorf("invalid clip name %q", name)
 	}
 	base := filepath.Join(req.OutDir, name)
 	video := base + ".mp4"
@@ -388,6 +394,22 @@ func waitStable(path string, timeout time.Duration) error {
 		return fmt.Errorf("recording file missing: %w", err)
 	}
 	return nil
+}
+
+// SafeName reports whether s can be used as a single file or folder name: letters,
+// digits, space, '_', '-' and '.', no path separators and not "." or "..". Replay
+// IDs come from .replay headers, which may be shared files, so they are checked too.
+func SafeName(s string) bool {
+	if s == "" || len(s) > 120 || strings.Trim(s, ".") == "" {
+		return false
+	}
+	for _, r := range s {
+		ok := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(" _-.", r)
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func shortID(id string) string {
