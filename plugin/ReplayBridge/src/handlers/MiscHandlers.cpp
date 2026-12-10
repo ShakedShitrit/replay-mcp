@@ -2,15 +2,15 @@
 #include "Bridge.h"
 #include "PipeServer.h"
 
-namespace
-{
-constexpr const char* kHudKeys[] = {"all", "replay_hud", "match_info", "player_names"};
-
 uintptr_t HudAddress(const Bridge& b)
 {
     auto pc = b.gw->GetPlayerController();
     return pc.IsNull() ? 0 : pc.GetSpectatorHud().memory_address;
 }
+
+namespace
+{
+constexpr const char* kHudKeys[] = {"all", "replay_hud", "match_info", "player_names"};
 
 // ApplyHud sets the viewer's HUD flags from `p` and refreshes the GFx HUD the way the game does.
 json ApplyHud(Bridge& b, const json& p)

@@ -7,21 +7,21 @@
   2. Builds ReplayBridge.dll with CMake + MSVC against your BakkesMod SDK and copies it into BakkesMod's plugins folder.
   3. Adds "plugin load replaybridge" to BakkesMod's plugins.cfg.
   4. Registers the MCP server with Claude Code (claude mcp add).
-  5. Copies the rl-montage skill into your Claude skills folder.
+  5. Copies the skills (rl-montage, rl-effects) into your Claude skills folder.
 
   Nothing personal is assumed: paths come from %APPDATA%, the repo location and the tools on PATH.
   Run with -DryRun first to see what it would do. Every step has a switch to skip it.
 
 .PARAMETER BakkesModDir   BakkesMod data folder (default: %APPDATA%\bakkesmod\bakkesmod).
 .PARAMETER McpScope       Claude Code scope for the MCP server: user (default), local or project.
-.PARAMETER SkillDir       Where to put the skill (default: $env:CLAUDE_CONFIG_DIR or ~\.claude, then skills\rl-montage).
+.PARAMETER SkillsDir      Claude skills folder to install into (default: $env:CLAUDE_CONFIG_DIR or ~\.claude, then skills).
 .PARAMETER DryRun         Print the actions without changing anything.
 #>
 [CmdletBinding()]
 param(
   [string]$BakkesModDir = (Join-Path $env:APPDATA 'bakkesmod\bakkesmod'),
   [ValidateSet('user', 'local', 'project')][string]$McpScope = 'user',
-  [string]$SkillDir,
+  [string]$SkillsDir,
   [switch]$SkipServer,
   [switch]$SkipPlugin,
   [switch]$SkipMcp,
@@ -104,16 +104,19 @@ if (-not $SkipMcp) {
   }
 }
 
-# --- 5. skill ----------------------------------------------------------------
+# --- 5. skills ---------------------------------------------------------------
 if (-not $SkipSkill) {
-  Step 'Installing the rl-montage skill'
-  if (-not $SkillDir) {
+  Step 'Installing the skills'
+  if (-not $SkillsDir) {
     $claudeHome = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
-    $SkillDir = Join-Path $claudeHome 'skills\rl-montage'
+    $SkillsDir = Join-Path $claudeHome 'skills'
   }
-  Run "copy skills\rl-montage to $SkillDir" {
-    New-Item -ItemType Directory -Force -Path $SkillDir | Out-Null
-    Copy-Item (Join-Path $root 'skills\rl-montage\*') $SkillDir -Recurse -Force
+  foreach ($skill in Get-ChildItem (Join-Path $root 'skills') -Directory) {
+    $dest = Join-Path $SkillsDir $skill.Name
+    Run "copy skills\$($skill.Name) to $dest" {
+      New-Item -ItemType Directory -Force -Path $dest | Out-Null
+      Copy-Item (Join-Path $skill.FullName '*') $dest -Recurse -Force
+    }
   }
 }
 

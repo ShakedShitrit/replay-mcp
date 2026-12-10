@@ -61,6 +61,12 @@ struct Bridge
     // so KeepHud re-applies this to each new HUD. Empty = nothing hidden.
     json hud_state;
     uintptr_t hud_applied_to = 0;
+    // Replay FX the caller set (control name -> value). A reopen resets the game's FX, so
+    // KeepFx re-applies these to each new HUD. Empty = nothing overridden.
+    json fx_state;
+    uintptr_t fx_applied_to = 0;
+    int fx_retry_wait = 0; // ticks to wait before the next re-apply attempt
+    int fx_attempts = 0;   // failed re-apply attempts for the current HUD
 
     // Replay returns the playing replay or throws kNotInReplay.
     ReplayServerWrapper Replay() const;
@@ -125,6 +131,10 @@ void RegisterTelemetryHandlers(Bridge& b);
 void TelemetryTick(Bridge& b);
 // KeepHud re-applies hud_state once a reopened replay has a new HUD.
 void KeepHud(Bridge& b);
+// KeepFx re-applies fx_state once a reopened replay has a new HUD.
+void KeepFx(Bridge& b);
+// HudAddress identifies the current replay HUD; it changes whenever the replay is reopened.
+uintptr_t HudAddress(const Bridge& b);
 void TelemetryTouch(Bridge& b, CarWrapper car);
 double WallMs();
 // WaitForDebugScans blocks (up to 30 s) until background memory scans finish.

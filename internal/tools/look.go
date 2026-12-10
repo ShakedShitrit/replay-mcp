@@ -49,7 +49,7 @@ func RegisterLook(s *mcp.Server, d *Deps) {
 		Name: "replay_fx",
 		Description: "The replay's built-in Replay FX (the F menu). action: get | set | reset. set takes any of: focus_distance (0-1), focus_blur (2-32), focus_strength (0-1), " +
 			"green_screen (None, Red, Green, Blue, Black, White), filter (None, Sepia, Grayscale, SceneDepth, Glowy, Sobel, Comic_Book, Sobel_Striker, Toon, Chromatic, Night_Vision, SubPar, Outlines), " +
-			"filter_intensity (0-1), vignette (0-1). These are the player's saved preferences: reset when done.",
+			"filter_intensity (0-1), vignette (0-1). These are the player's saved preferences: reset when done. The plugin re-applies what you set after the replay reloads (seek, open, map change), so FX stay on for record_clip.",
 	}, d.replayFX)
 }
 

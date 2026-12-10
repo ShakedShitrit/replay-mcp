@@ -149,6 +149,7 @@ The static header holds map, team colors, resolution and fps. In HyperFrames, th
 | M4 cosmetics / stadium / FX | Done (loadouts, paints, decals, ball, car rotate, map change, stadium colours, Replay FX, rename) |
 | M5 camera tracks + presets | Done: all six presets checked on screen; 1× vs 0.5× recordings of `reveal_pullback` agree (camera-minus-car offset within 20 uu, the rest being sub-frame sampling) |
 | M6 skill + template + installer | Written: `skills/rl-montage` (SKILL.md, 5 references), `templates/hyperframes` (helper library, telemetry embed script, starter composition), `scripts/install.ps1` (dry run and server build tested; plugin/MCP/skill install steps not run). The ball match cut was verified in a browser with GSAP and real clips (ball position and size continuous across the cut, no empty edges). **Not tested:** a real HyperFrames render, `hyperframes check`, or the full 2-replay/3-clock-time run, because the HyperFrames CLI is not installed here |
+| rl-effects skill | Written (`skills/rl-effects`: method, analysing example videos, effect recipes with honest status, two-pass matte, text-behind-car; `make-matte.mjs`, `embed-words.mjs`, `templates/text-behind`). Verified with real recordings: two-pass recording (`record_clip matte:true`), keying to a VP9 alpha WebM, alignment at two moments, the layered effect in Chrome, lyric card grouping/fit. Not run: a HyperFrames render, audio, transcription |
 | ffmpeg recorder backend | Config option exists; recorder not implemented |
 
 ### Retest 2026-12-09 (evening)
@@ -169,6 +170,12 @@ In Director camera mode, the ball overlay misses the ball around the moment of t
 - Stadium colours require the ColorChanger BakkesMod plugin.
 - Untrusted inputs: replay headers and AlphaConsole packs are often shared files. Clip names and folders must be plain names (`clip.SafeName`), pack texture paths must stay inside their folder, and the old `console.exec` escape hatch was replaced by `cvar`, which sets one registered cvar through the cvar API (never the console parser) and refuses `replaybridge_*`.
 - Follow-up: the Go client doesn't verify who owns `\\.\pipe\replaybridge`. Another Windows user on the same PC could create it first and feed fake replies. Fix by checking the pipe server's process owner (GetNamedPipeServerProcessId) or by using a per-user pipe name.
+
+### Replay FX and the green screen (found while building rl-effects)
+- Choosing a green-screen **colour** (or an image filter) faults (`ProcessEvent faulted`) unless the Special FX panel is open; `None` and the slider controls work either way. The plugin now opens the panel itself (`GFxHUD_Replay_TA.OpenReplayFXMenu`) when a list setting faults, looks the setting up again and retries once.
+- The plugin remembers the FX that `fx.set` applied and re-applies them after the replay reloads (seek, open, map change), once the new HUD exists; it gives up after 20 failed tries. `fx.reset` forgets them. Before this, a `record_clip` seek reloaded the replay and dropped the green screen.
+- The game's green is `#00FE20`. With the HUD hidden the green screen still renders (cars, ball, flames and smoke on flat green).
+- `record_clip` freezes the camera before recording only in Director mode (a player view is handed back by mode, which would change it).
 
 ### Director camera: what is known
 A Director shot change shows up in the plugin's camera sample (`GetPOV`) about 0.06 s (3 video frames) before the game draws it; this was the same in both recordings checked (telemetry cut at 2.577 s, video cut at 2.633 s). Outside those windows the overlay sits on the ball. Not yet understood: whether the lead is the camera blending, a render-queue delay, or the sample point in the tick. Until it is, the sidecar emits `camera_cut` events and `rl-telemetry.js` (`reliable`, `visibleBallTime`, `ballMatchCut`) avoids [cut − 0.02 s, cut + 0.12 s]. Camera tracks, `shot` presets and held cameras do not have the problem.

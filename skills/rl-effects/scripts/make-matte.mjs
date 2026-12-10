@@ -1,0 +1,63 @@
+// Turns a green-screen recording (record_clip matte:true, the "<name>_green" clip) into a
+// transparent video of just the cars, ball and effects, ready to layer on top of other things.
+//
+//   node make-matte.mjs <green.mp4> <matte.webm> [options]
+//
+//   --color 00FE20      the game's green screen colour (default; sampled from the game)
+//   --similarity 0.10   how close to the colour counts as background
+//   --blend 0.06        softness of the edge
+//   --no-despill        keep the green tint some edges and the glass ball pick up
+//   --preview <normal.mp4> <png> [seconds]
+//                       also write a check image: normal | green | matte over red | composite,
+//                       cropped to the middle of the frame, at `seconds` (default 1.5)
+//   --ffmpeg <path>     ffmpeg executable (default: ffmpeg on PATH)
+//
+// The output is VP9 with an alpha channel (WebM), which a HyperFrames <video> plays with transparency.
+import { spawnSync } from "node:child_process";
+
+const args = process.argv.slice(2);
+const pos = [];
+const opt = { color: "00FE20", similarity: "0.10", blend: "0.06", despill: true, ffmpeg: "ffmpeg", preview: null };
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (a === "--no-despill") opt.despill = false;
+  else if (a === "--color" || a === "--similarity" || a === "--blend" || a === "--ffmpeg") opt[a.slice(2)] = args[++i];
+  else if (a === "--preview") {
+    opt.preview = { normal: args[++i], png: args[++i], at: /^[0-9.]+$/.test(args[i + 1] ?? "") ? args[++i] : "1.5" };
+  } else pos.push(a);
+}
+const [green, out] = pos;
+if (!green || !out || !/^[0-9a-fA-F]{6}$/.test(opt.color) || [opt.similarity, opt.blend].some((v) => !(Number(v) >= 0 && Number(v) <= 1))) {
+  console.error("usage: node make-matte.mjs <green.mp4> <matte.webm> [--color RRGGBB] [--similarity 0-1] [--blend 0-1] [--no-despill] [--preview <normal.mp4> <png> [seconds]]");
+  process.exit(2);
+}
+
+const key = `chromakey=0x${opt.color}:${opt.similarity}:${opt.blend}` + (opt.despill ? ",despill=type=green" : "");
+
+function ffmpeg(argv) {
+  const r = spawnSync(opt.ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", ...argv], { encoding: "utf8" });
+  if (r.error) {
+    console.error(`could not run ${opt.ffmpeg}: ${r.error.message}`);
+    process.exit(1);
+  }
+  if (r.status !== 0) {
+    console.error(r.stderr.trim());
+    process.exit(1);
+  }
+}
+
+ffmpeg(["-i", green, "-vf", `${key},format=yuva420p`, "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "22", "-deadline", "good", "-cpu-used", "4", "-row-mt", "1", "-auto-alt-ref", "0", "-an", out]);
+console.log(`matte -> ${out}`);
+
+if (opt.preview) {
+  const { normal, png, at } = opt.preview;
+  const crop = "crop=iw*0.55:ih*0.55:iw*0.2:ih*0.25";
+  ffmpeg([
+    "-ss", at, "-i", normal, "-ss", at, "-i", green,
+    "-filter_complex",
+    `[1]${key}[k];color=c=red:s=1920x1080[bg];[bg]format=rgba[bgr];[bgr][k]overlay=shortest=1[keyed];[0][k]overlay=shortest=1[comp];` +
+      `[0]${crop}[a];[1]${crop}[b];[keyed]${crop}[c];[comp]${crop}[d];[a][b][c][d]xstack=inputs=4:layout=0_0|w0_0|0_h0|w0_h0`,
+    "-frames:v", "1", png,
+  ]);
+  console.log(`preview -> ${png} (top: normal, green; bottom: matte over red, composite)`);
+}

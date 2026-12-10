@@ -1,0 +1,60 @@
+# Text behind the car (lyrics)
+
+The effect: a song plays, the words appear one (or two) at a time in huge type, each in a different font, scaled to fill
+the screen, and the cars and ball stay **in front** of the words. Usually shot from a player's point of view; a chase
+camera works too.
+
+## What you need from the user
+
+- **The song** as an audio file they have the right to use, and **where in it** the clip starts (a time, or a lyric line).
+- **The moment** (replay + clock time or goal) and roughly how long the clip should be. The clip must be as long as the part
+  of the song you want, so plan the window: `pre + post` seconds, or record at `speed: 0.5` to double the length.
+- **The words.** Either they paste the lyrics, or you transcribe the song (below). Never write lyrics yourself.
+- Optional: text colour, aspect ratio (a vertical version is recipe 8 in effect-recipes.md), a font mood.
+
+## Steps
+
+1. **Plan the clip length.** Song segment length = clip duration. Resolve the moment (`moment_resolve`), set `pre`/`post`
+   so they add up, and stage the camera. A `shot` preset such as `ball_chase` keeps the car in view; for a player's-eye
+   view use `camera focus` and check the alignment image.
+2. **Preview** (`preview_frame`) at the start, the shot and the end: the car should stay in the lower or middle part of the frame
+   so the text has room above and around it.
+3. **Record both passes:** `record_clip {..., shot, matte:true, name:"take1"}` gives `take1.mp4` and `take1_green.mp4`.
+4. **Key** the green pass: `node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --preview take1.mp4 check.png 2`
+   and look at `check.png` (see two-pass-matte.md).
+5. **Word timings.** Cut the song segment, then transcribe it **after asking the user** (it downloads a speech model, from
+   75 MB up to 3 GB):
+   ```bash
+   npx hyperframes transcribe song.mp3 --model medium.en     # English music; --model small --language xx otherwise
+   ```
+   The result is `[{id, text, start, end}]` in song seconds. Singing transcribes worse than speech: show the user the
+   words, and fix wrong ones by editing `text` in the JSON (keep the timings). If the user pasted the lyrics, replace
+   the transcribed words with theirs in order, keeping the transcript's timings.
+6. **Embed the words:** `node scripts/embed-words.mjs transcript.json words.js --offset <song seconds where the clip starts> --duration <clip duration>`.
+7. **Build the composition** from `templates/text-behind/`: copy the files into a HyperFrames project, put `take1.mp4` at
+   `clips/pair.mp4`, the matte at `clips/pair_matte.webm`, the song at `audio/song.mp3`, set every `data-duration` to the
+   clip duration and the audio's `data-media-start` to the same offset as in step 6.
+8. **Check and look:** `npx hyperframes check`, then snapshot at the start, at several words, and at a frame where a car
+   overlaps the text. The car must be in front. Adjust `LOOK` (colour, `seed` for different font choices, `maxChars`).
+9. Preview, get the user's approval, then render.
+
+## How the words are laid out (`lyric-cards.js`)
+
+- **Grouping.** Neighbouring words share a card when there are at most two, together at most 14 characters, no pause longer than
+  0.4 s between them and no sentence punctuation in between. Long words get a card to themselves. A card stays up until the next
+  one starts, so the screen is not empty mid-line, but not through a long instrumental gap.
+- **Fonts.** One font per card from a pool of bundled display faces (League Gothic, Archivo Black, Playfair Display, Oswald, Montserrat,
+  Space Mono, Poppins, EB Garamond, Outfit, JetBrains Mono), never the same one twice in a row. A `seed` makes the choice
+  repeatable; change it for a different set. Bundled fonts render offline with no setup; using other fonts needs local font files.
+- **Size.** Each card is measured in the page and scaled so the text is 92% of the frame width, up to 80% of its height.
+  Short words come out enormous, long ones smaller.
+- **Motion.** `cut` (hard on/off) or `pop` (a quick scale-in). Anything fancier (a shake on the beat, a colour flash) is a
+  GSAP tween on the card elements; keep it seekable (no clocks, no random) and follow `/hyperframes-animation`.
+
+## Pitfalls
+
+- Text over a bright field can disappear: use a stroke or a drop shadow on the cards, or a darker base layer (`filter: brightness(.7)` on a wrapper of the base video).
+- If a car crosses where text appears, that is the point of the effect. If the matte shows scenery, widen the key (`--similarity`).
+- Forgetting the same camera on both passes gives a ghost car in the composite. Re-record both.
+- The words do not follow the audio if `--offset` and the audio's `data-media-start` disagree.
+- The song file's rights are the user's concern; do not ship someone else's track in a repo or share it without them.

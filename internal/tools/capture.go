@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -89,6 +90,7 @@ type recordArgs struct {
 	KeepHUD     bool    `json:"keep_hud,omitempty" jsonschema:"keep scoreboard, nameplates and replay controls visible"`
 	Name        string  `json:"name,omitempty" jsonschema:"file name (without extension)"`
 	Shot        string  `json:"shot,omitempty" jsonschema:"camera preset for this clip (see shot_preset); default keeps the current camera"`
+	Matte       bool    `json:"matte,omitempty" jsonschema:"also record the same moment with the green screen on (saved as <name>_green) for keying cars and ball out of the scene; needs name"`
 }
 
 func (d *Deps) recordClip(ctx context.Context, _ *mcp.CallToolRequest, a recordArgs) (*mcp.CallToolResult, any, error) {
@@ -99,6 +101,9 @@ func (d *Deps) recordClip(ctx context.Context, _ *mcp.CallToolRequest, a recordA
 	r, err := d.resolveMoment(idx, momentSpec{a.StartFrame, a.EndFrame, a.AnchorFrame, a.Clock, a.Goal, a.Player, a.Pre, a.Post})
 	if err != nil {
 		return nil, nil, err
+	}
+	if a.Matte && a.Name == "" {
+		return nil, nil, fmt.Errorf("matte needs a name: the green pass is saved as <name>_green")
 	}
 	if a.Name != "" && !clip.SafeName(a.Name) {
 		return nil, nil, fmt.Errorf("name must be a plain file name (letters, digits, space, _ - .), got %q", a.Name)
@@ -118,14 +123,52 @@ func (d *Deps) recordClip(ctx context.Context, _ *mcp.CallToolRequest, a recordA
 		Bridge: d.Bridge, OBS: d.OBS, FFmpeg: d.Config.FFmpegPath, Encoder: d.Config.Recorder.Encoder,
 		Width: d.Config.Recorder.Width, Height: d.Config.Recorder.Height, FPS: d.Config.Recorder.FPS,
 	}
-	res, err := rec.Record(ctx, clip.Request{
+	req := clip.Request{
 		ReplayID: idx.ReplayID, ReplayPath: idx.Path, MapName: idx.MapName,
 		StartFrame: r.Start, EndFrame: r.End, AnchorFrame: r.Anchor,
 		Speed: a.Speed, CleanHUD: !a.KeepHUD, Name: a.Name,
 		OutDir: filepath.Join(d.Config.Workspace, "clips", dir),
-	})
+	}
+	res, err := rec.Record(ctx, req)
 	if err != nil {
 		return nil, nil, err
 	}
-	return jsonResult(res)
+	if !a.Matte {
+		return jsonResult(res)
+	}
+	green, err := d.recordGreenPass(ctx, rec, req)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the normal pass was recorded (%s) but the green pass failed: %w", res.Video, err)
+	}
+	return jsonResult(map[string]any{
+		"normal": res,
+		"green":  green,
+		"next":   "key the green clip into a transparent matte (rl-effects skill: scripts/make-matte.mjs), then layer normal, your graphics, matte",
+	})
+}
+
+// recordGreenPass records req again with the Replay FX green screen on, as <name>_green, and
+// puts the green screen back as it was. The camera must be deterministic for the two passes
+// to line up, which is why the matte option is meant for presets, held cameras and tracks.
+func (d *Deps) recordGreenPass(ctx context.Context, rec *clip.Recorder, req clip.Request) (*clip.Result, error) {
+	var fx map[string]struct {
+		Value any `json:"value"` // a name for list controls, a number for sliders
+	}
+	raw, err := d.call(ctx, 15*time.Second, "fx.get", nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, &fx); err != nil {
+		return nil, err
+	}
+	prev, _ := fx["green_screen"].Value.(string)
+	if prev == "" {
+		prev = "None"
+	}
+	if _, err := d.call(ctx, 15*time.Second, "fx.set", map[string]any{"green_screen": "Green"}); err != nil {
+		return nil, fmt.Errorf("green screen: %w", err)
+	}
+	defer d.call(context.Background(), 15*time.Second, "fx.set", map[string]any{"green_screen": prev})
+	req.Name += "_green"
+	return rec.Record(ctx, req)
 }

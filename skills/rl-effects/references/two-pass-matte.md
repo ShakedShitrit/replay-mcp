@@ -1,0 +1,55 @@
+# The two-pass matte (cars and ball without the stadium)
+
+Rocket League's Replay FX has a **green screen** setting: it replaces everything except the cars, ball and
+their effects with one flat colour. Record the same moment twice, once normally and once with the green
+screen on, and you have the scene plus a cars-only layer you can key. Put anything between the two and it appears
+to be inside the scene, behind the cars.
+
+## Record
+
+```
+record_clip {replay, goal | clock | start_frame/end_frame, shot:"ball_chase", name:"take1", matte:true}
+```
+
+- `matte: true` records the normal pass as `take1.mp4`, then the green pass as `take1_green.mp4` with the same
+  window, speed and camera, and puts the green screen setting back as it was. A `name` is required.
+- Camera: use a `shot` preset, a held camera (`camera set`) or a camera track. They are functions of replay time, so both passes
+  show the same picture. A player-view camera (`camera focus`) is also stable while the clip plays, but check it
+  with the alignment image. Do **not** use the Director camera: it picks its own shots.
+- The HUD is hidden on both passes (the default). Cosmetics, map and other Replay FX apply to both, so set them before.
+- To record the passes by hand instead: `replay_fx set green_screen:Green`, record, `replay_fx set green_screen:None`.
+  The plugin opens the F-menu itself when it needs to, and re-applies the setting after the replay reloads.
+
+## Key
+
+```
+node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --preview take1.mp4 check.png 2.0
+```
+
+- Output: VP9 with alpha (`.webm`), the same size and frame rate as the recording. About a minute for a 5 s 1080p60 clip.
+- The game's green is `#00FE20`, not pure green; the script keys exactly that. `--similarity` and `--blend` widen or
+  soften the edge; `--no-despill` keeps the green tint some edges pick up.
+- `check.png`: top row normal and green pass, bottom row the matte over red and the composite. Look for: a red or
+  green fringe around the car (raise `--blend`, keep despill), parts of the scene left in the matte, and a doubled car in
+  the composite (the passes are out of line).
+
+## Layer
+
+Bottom to top: normal pass, your graphics, matte. In HyperFrames the matte is a `<video src="...webm">` above the graphics;
+its transparency is preserved. Both videos get the same `data-start` and `data-duration`.
+
+## What to expect
+
+- **Alignment.** The two passes are synced to the replay separately (about ±8 ms each), so a fast-moving subject can
+  differ by a few pixels. With a camera that follows the action the cars barely move on screen, and it holds; it was
+  exact at 1.5 s and 3.5 s of a test clip. If the composite shows a ghost, re-record or reduce the camera speed.
+- **The ball is slightly different.** Glass-style balls pick up green in the green pass; despill hides most of it. The matte
+  version of the ball is what shows on top, so it can look a little cooler than the normal pass.
+- **Effects drawn with the cars are in the matte too:** boost flames and exhaust smoke came through in the test clip. Nameplates are hidden with the HUD.
+- **Transparency.** Glass and flames are semi-transparent in the matte, so text behind them shows through a little. That is usually the look you want.
+- **Slow motion** is recorded natively (`speed`), and both passes use the same speed.
+
+## Other uses of the same two clips
+
+See effect-recipes.md: a colour pop (scene in black and white, cars in colour), a new background behind the cars, a
+glow or outline on the cars only, text and shapes behind the cars.

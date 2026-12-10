@@ -25,6 +25,8 @@ Rocket League has no API, so everything runs through the **replay-mcp** MCP serv
 6. **Record.** `record_clip` with the moment (or `start_frame`/`end_frame`), a `shot` preset if wanted, `speed` below 1 for slow motion, and a plain `name` (letters, digits, space, `_ - .`). The HUD is hidden for the clip and restored afterwards. Each clip produces `name.mp4` and `name.telemetry.json`.
 7. **Edit.** Hand the clips and sidecars to HyperFrames. Read [references/hyperframes-handoff.md](references/hyperframes-handoff.md) and start from `templates/hyperframes/`.
 
+For a specific look or trend (text behind the car, a colour pop, a green-screen layer, an effect copied from an example video) use the **rl-effects** skill; it builds on this one.
+
 Read [references/workflow.md](references/workflow.md) for the detailed step list, tool arguments and a worked example, and [references/troubleshooting.md](references/troubleshooting.md) when something does not behave.
 
 ## Rules

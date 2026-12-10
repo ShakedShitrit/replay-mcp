@@ -143,6 +143,29 @@ json Describe(const std::map<std::string, Setting>& settings)
     return out;
 }
 
+// OpenFxMenu opens the replay's Special FX panel. Choosing a green-screen colour or a filter
+// faults while the panel is closed (the panel owns the UI those controls update), and a
+// reload closes it.
+bool OpenFxMenu(Bridge& b)
+{
+    auto& rf = b.Reflect();
+    const auto hud = HudAddress(b);
+    if (!hud)
+        return false;
+    const auto fn = rf.FindFunction(rf.ClassOf(hud), "OpenReplayFXMenu");
+    if (!fn)
+        return false;
+    try
+    {
+        rf.Call(hud, fn, json::object());
+        return true;
+    }
+    catch (const std::runtime_error&)
+    {
+        return false;
+    }
+}
+
 // Apply sets one control. `validate` is off for resets: some game defaults sit
 // outside the panel's slider range (focus strength defaults to 0, i.e. off).
 void Apply(Bridge& b, const Setting& s, const json& value, bool validate = true)
@@ -166,7 +189,22 @@ void Apply(Bridge& b, const Setting& s, const json& value, bool validate = true)
                 opts += (opts.empty() ? "" : ", ") + v;
             throw RpcError(rpc::kInvalidParams, std::format("{}: unknown option '{}' (options: {})", s.id, value.get<std::string>(), opts));
         }
-        rf.Call(s.object, fn, {{"InValue", chosen}, {"bVisualOnly", false}});
+        try
+        {
+            rf.Call(s.object, fn, {{"InValue", chosen}, {"bVisualOnly", false}});
+        }
+        catch (const std::runtime_error&)
+        {
+            // Panel closed: open it, look the setting up again (opening can rebuild the
+            // settings objects) and retry once.
+            if (!OpenFxMenu(b))
+                throw;
+            const auto fresh = LoadSettings(b);
+            const auto it = fresh.find(s.id);
+            if (it == fresh.end())
+                throw;
+            rf.Call(it->second.object, fn, {{"InValue", chosen}, {"bVisualOnly", false}});
+        }
         return;
     }
     float v = value.get<float>();
@@ -177,6 +215,44 @@ void Apply(Bridge& b, const Setting& s, const json& value, bool validate = true)
     rf.Call(s.object, fn, {{"InValue", std::format("{:.4f}", v)}, {"FloatValue", v}, {"bVisualOnly", false}});
 }
 } // namespace
+
+void KeepFx(Bridge& b)
+{
+    if (!b.fx_state.is_object() || b.fx_state.empty() || !b.gw->IsInReplay())
+        return;
+    const auto hud = HudAddress(b);
+    if (!hud || hud == b.fx_applied_to)
+        return;
+    // A reopen builds a new HUD, and the game resets its FX around then. Wait a moment for
+    // the settings to exist, and don't retry every tick if the game isn't ready.
+    if (b.fx_retry_wait > 0)
+    {
+        --b.fx_retry_wait;
+        return;
+    }
+    try
+    {
+        auto settings = LoadSettings(b);
+        for (const auto& c : kControls)
+        {
+            if (!b.fx_state.contains(c.key))
+                continue;
+            auto it = settings.find(c.id);
+            if (it != settings.end())
+                Apply(b, it->second, b.fx_state[c.key]);
+        }
+        b.fx_applied_to = hud;
+    }
+    catch (const std::exception&)
+    {
+        // Try again in a few frames, but give up after a while rather than fault forever.
+        if (++b.fx_attempts >= 20)
+            b.fx_applied_to = hud;
+        b.fx_retry_wait = 15;
+        return;
+    }
+    b.fx_attempts = 0;
+}
 
 void RegisterFxHandlers(Bridge& b)
 {
@@ -202,7 +278,12 @@ void RegisterFxHandlers(Bridge& b)
                            {
                                throw RpcError(rpc::kInternal, std::string(c->key) + ": " + e.what());
                            }
+                           // Remembered so a reopen (seek, map change) can restore it; see KeepFx.
+                           if (!b.fx_state.is_object())
+                               b.fx_state = json::object();
+                           b.fx_state[c->key] = value;
                        }
+                       b.fx_applied_to = HudAddress(b);
                        r.Ok(Describe(LoadSettings(b)));
                    });
 
@@ -210,6 +291,7 @@ void RegisterFxHandlers(Bridge& b)
         auto settings = LoadSettings(b);
         for (const auto& [id, s] : settings)
             Apply(b, s, s.type == 0 ? json(s.default_value) : json(std::stof(s.default_value.empty() ? "0" : s.default_value)), false);
+        b.fx_state = {};
         r.Ok(Describe(LoadSettings(b)));
     });
 }

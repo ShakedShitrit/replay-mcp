@@ -421,10 +421,14 @@ func shortID(id string) string {
 
 func round(f float64) float64 { return math.Round(f*1000) / 1000 }
 
+// directorMode is the replay camera mode whose shots can keep panning while paused.
+const directorMode = "Camera_Director"
+
 // freezeCamera holds the camera at the pose it shows now and returns a func that
-// hands it back to the mode it was in. A held camera or a camera track (driven by
-// replay time, so still while paused) is left alone, and so is any camera the
-// plugin can't read.
+// hands it back to the mode it was in. Only the Director camera needs it: a held
+// camera, a camera track (driven by replay time) or a player view is still while
+// paused, and handing a player view back "by mode" would change it. Any camera the
+// plugin can't read is left alone too.
 func (r *Recorder) freezeCamera(ctx context.Context) (thaw func()) {
 	var cam struct {
 		Mode     string         `json:"mode"`
@@ -434,7 +438,7 @@ func (r *Recorder) freezeCamera(ctx context.Context) (thaw func()) {
 		Location map[string]any `json:"location"`
 		Rotation map[string]any `json:"rotation"`
 	}
-	if err := r.call(ctx, 5*time.Second, "camera.get", nil, &cam); err != nil || cam.Hold || cam.Track || cam.Location == nil {
+	if err := r.call(ctx, 5*time.Second, "camera.get", nil, &cam); err != nil || cam.Hold || cam.Track || cam.Mode != directorMode || cam.Location == nil {
 		return func() {}
 	}
 	if err := r.call(ctx, 5*time.Second, "camera.set", map[string]any{

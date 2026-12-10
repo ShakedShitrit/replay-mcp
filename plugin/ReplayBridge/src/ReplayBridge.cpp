@@ -103,6 +103,7 @@ void ReplayBridgePlugin::OnTick()
     {
         TelemetryTick(*bridge_);
         KeepHud(*bridge_);
+        KeepFx(*bridge_);
     }
 }
 
@@ -137,6 +138,8 @@ void ReplayBridgePlugin::TrackReplayChanges(float dt)
         bridge_->renames.clear();
         bridge_->original_names.clear();
         bridge_->hud_state = {};
+        bridge_->fx_state = {};
+        bridge_->fx_applied_to = 0;
         bridge_->telemetry_on = false;
         cosmetics_->Clear();
         if (bridge_->active_scan)
