@@ -6,16 +6,17 @@ What this toolkit can make, how each effect is built, and **how far each has bee
 - **Same parts**: uses only parts that are verified in another recipe, but the recipe itself has not been built.
 - **Idea**: plausible with these tools; nothing built. Offer it as an experiment and check the first result.
 
-Nothing below has been rendered through a full HyperFrames render yet: layering, keying and timing were checked in Chrome
-with the real clips and the real template files. Run `npx hyperframes check` and snapshot the frames before rendering.
+Recipes 1 and 5 have been through HyperFrames for real: `npx hyperframes check` passes and a render (1080p60) shows the words behind
+the cars and the ball match cut. The rest were checked in Chrome with the real clips, or not built. Run `npx hyperframes check` and
+snapshot the frames before rendering.
 
 | # | Effect | Recordings | Layers (bottom to top) | Status |
 |---|---|---|---|---|
-| 1 | **Text behind the car** (lyrics, one or two words at a time, a font per word) | Normal + green pass, same camera | normal, words, cars matte, song | Verified: recording, keying, alignment, matte transparency in Chrome, words behind cars, text fit. Not run: HyperFrames render, audio, transcription |
+| 1 | **Text behind the car** (lyrics, one or two words at a time, a font per word) | Normal + green pass, same camera | normal, words, cars matte, song | Verified end to end: recording, keying, alignment, `hyperframes check` passes, a real render has the words behind the cars with a different font per card and an audio track. Not run: transcription of a real song, audio sync against a real song |
 | 2 | **Colour pop** (scene black and white, cars in colour) | Normal + green pass | normal in grayscale, cars matte in colour | Same parts as 1 |
 | 3 | **New background behind the cars** (a gradient, a loop, a photo) | Green pass only | background, cars matte | Same parts as 1 |
 | 4 | **Glow or outline on the cars only** | Green pass | normal, glowing copy of the matte, matte | Idea (CSS filter or drop-shadow on the matte layer) |
-| 5 | **Ball match cut** between two clips | Any two clips (presets recommended) | per rl-montage | Verified in Chrome (ball keeps position and size across the cut) |
+| 5 | **Ball match cut** between two clips | Any two clips (presets recommended) | per rl-montage | Verified: `hyperframes check` passes with no findings and a real 10.7 s render shows the ball at about the same screen position and size either side of the cut |
 | 6 | **Label that follows a car or the ball** | Any clip | clip, label | Same parts (`RL.pin`); tracking math tested, not looked at in motion |
 | 7 | **Slow motion on the touch** | One normal clip, or recorded at `speed` 0.5 | clip with a speed change at the touch | Idea in HyperFrames (playback-rate windows keyed on `RL.eventsOf(...)`); native slow motion via `speed` is verified |
 | 8 | **Vertical (9:16) version following the car** | Any clip | crop of the clip that follows the car | Idea: pan a 9:16 window over the 16:9 clip using `RL.carAt`; the recording stays 16:9 |

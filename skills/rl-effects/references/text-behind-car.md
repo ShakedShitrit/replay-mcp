@@ -53,6 +53,7 @@ camera works too.
 
 ## Pitfalls
 
+- `hyperframes check` reports layout notes like "text sits partly behind a transparent video's matte". That is the effect working; read them as information. Its craft check does warn if the last line is on screen under about 2 s: let the final card hold (extend the last word's `end` in `words.js`).
 - Text over a bright field can disappear: use a stroke or a drop shadow on the cards, or a darker base layer (`filter: brightness(.7)` on a wrapper of the base video).
 - If a car crosses where text appears, that is the point of the effect. If the matte shows scenery, widen the key (`--similarity`).
 - Forgetting the same camera on both passes gives a ghost car in the composite. Re-record both.
