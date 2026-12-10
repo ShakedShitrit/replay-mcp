@@ -38,6 +38,22 @@ camera works too.
    overlaps the text. The car must be in front. Adjust `LOOK` (colour, `seed` for different font choices, `maxChars`).
 9. Preview, get the user's approval, then render.
 
+## Several goals in one montage
+
+One lyric stream runs across all the clips, with the song underneath, so the montage is built from a spec rather than by hand:
+
+1. Record each goal with `record_clip ... shot:"ball_chase", matte:true, name:"c1"` (then `c2`, ...) and key each one with
+   `make-matte.mjs c1_green.mp4 c1_matte.webm --normal c1.mp4`. Use the same camera preset for all of them. For replays that have
+   not been scanned in game, `ball_chase` is the safe preset (it does not depend on exact replay time).
+2. Write `spec.json` (see the header of `scripts/build-text-montage.mjs`): the clips in order with their durations, the song with
+   `start` (the song second at the first frame; begin a little before the first lyric you want) and `fadeIn` / `fadeOut`
+   seconds, and the look. The fade is a volume automation lane on the `<audio>`, so it works in preview and render.
+3. Make the words relative to the same start: `node embed-words.mjs transcript.json words.js --offset <audio.start> --duration <total>`.
+4. `node build-text-montage.mjs spec.json index.html`, copy `lyric-cards.js` next to it, then `npx hyperframes check`.
+
+Cuts between clips are hard cuts. If you want them on the beat, choose the clip durations so each cut falls on a word start
+(`words.js` has the times).
+
 ## How the words are laid out (`lyric-cards.js`)
 
 - **Grouping.** Neighbouring words share a card when there are at most two, together at most 14 characters, no pause longer than
@@ -53,6 +69,7 @@ camera works too.
 
 ## Pitfalls
 
+- **On Windows, run `npx hyperframes transcribe` from PowerShell or cmd, not Git Bash.** HyperFrames compiles whisper.cpp on first use with the MinGW compiler on your PATH, and under Git Bash the program loads Git's own older MinGW runtime DLLs first and dies with exit code `3221225785` (`0xC0000139`, "entry point not found") and no other message. The model download is fine; just rerun it from PowerShell.
 - `hyperframes check` reports layout notes like "text sits partly behind a transparent video's matte". That is the effect working; read them as information. Its craft check does warn if the last line is on screen under about 2 s: let the final card hold (extend the last word's `end` in `words.js`).
 - Text over a bright field can disappear: use a stroke or a drop shadow on the cards, or a darker base layer (`filter: brightness(.7)` on a wrapper of the base video).
 - If a car crosses where text appears, that is the point of the effect. If the matte shows scenery, widen the key (`--similarity`).

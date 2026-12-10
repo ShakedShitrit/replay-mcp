@@ -1,0 +1,67 @@
+# Handoff: lyrics-behind-the-cars montage (in progress)
+
+Written 2026-12-10 when the budget ran short. Read this and `docs/BUG-0001-rocket-league-crashes.md`, then continue. No question to the user is
+pending; every decision below was made by them or follows from what they said.
+
+## What the user asked
+
+Combine several of their goals from different replays (replays with **hyped titles**: they picked that reading of "robastic names") into one
+montage with the text-behind-the-cars effect, using
+`D:\shaks\Music\XXXTENTACION - Jocelyn Flores (Audio) [FAucVNRx_mU].mp3` as the music. The lyrics they want start at **0:43**; start the music
+a little before with a volume fade-in from 0 to 100%. Answers they gave: about **25 s** total (5 goals of ~5 s), transcribe with **medium.en**.
+Skill: `rl-effects` (recipe in `skills/rl-effects/references/text-behind-car.md`, "Several goals in one montage").
+
+## Decisions already made
+
+- Chase camera preset `ball_chase` for every clip (the only preset that is safe for replays not scanned in game).
+- Clips, in montage order (replay file names are in `%USERPROFILE%\OneDrive\Documents\My Games\Rocket League\TAGame\Demos`, full 32-hex names):
+
+| # | Title | Replay | Goal (by "bloop", the user) | Status |
+|---|---|---|---|---|
+| 1 | flicks | `759DCB7011F1C02A6144F6805A80F8CE` | 4 | **recorded**, both passes: `c1_flicks.mp4`, `c1_flicks_green.mp4`, 6.62 s, `anchor_t` 5.36 |
+| 2 | peak passes | `DD528B774391F538FEC7C3B32BFB5B18` | 3 | **recorded**, both passes: `c2_passes*.mp4`, 5.12 s, `anchor_t` 4.08 |
+| 3 | cinema | `3CDFF124403383DA6F397F92969DC790` | 4 | normal pass `c3_cinema.mp4` recorded; **green pass lost to crash #3**: record it again (`name:"c3_cinema"`, `matte:true`) |
+| 4 | wtf wall skimmer | `3F8B359A49981745EBEA52A4C3A7DEC0` | 3 | not recorded |
+| 5 | clutch | `CFB191D811F1D7BC82D1169ED443298E` | 6 | not recorded |
+
+  Clips are under `C:\Users\shaks\Videos\rl-montage\clips\<replay file name>\`. Record with:
+  `replay_open {replay, time: 70}` first (the running MCP server predates the fix that opens the replay for you), then
+  `record_clip {replay, goal, pre:4, post:1, shot:"ball_chase", matte:true, name:"cN_xxx"}`. Windows come out about 5-6.6 s long because
+  unscanned replays do not map frames to seconds at 30 fps; that is expected.
+- Each clip is trimmed to the **5.0 s around its goal** in the composition: `mediaStart = anchor_t - 4`, `duration = 5.0` (c1: 1.36, c2: 0.08).
+  Both passes of a clip use the same trim. Checked for c1: the same game frame sits at the same clip time in both passes within 8 ms.
+  `resume sync failed` warnings are harmless for this effect (they only affect telemetry-vs-video timing).
+- Song: start at song second **39.8**, fade-in **2.0 s**, fade-out 1.0 s, total **25.0 s** (song 39.8-64.8). That puts all four cuts (at 5, 10, 15, 20 s)
+  within 0.1 s of a word start. First lyric word shown: "wanna" (song 42.41, montage 2.61 s); earlier words are dropped.
+- Words: `audio/transcript.json` (Whisper medium.en, 300 tokens, 64 were `♪`/punctuation), cleaned to `audio/words_clean.json`, from the 0:43 line to
+  `audio/words_from_043.json` (183 words); **`words.js` already built** (`embed-words.mjs --offset 39.8 --duration 25` -> 92 words in the window).
+  The transcription of sung vocals can have wrong words: show the user a render and let them correct words (edit `audio/words_from_043.json`,
+  keep the timings, rerun `embed-words.mjs`).
+
+## The project
+
+`C:\Users\shaks\Videos\rl-montage\projects\jocelyn-lyrics` (HyperFrames project): `audio/song.mp3`, `audio/transcript.json`,
+`audio/words_clean.json`, `audio/words_from_043.json`, `words.js`, `lyric-cards.js`. `index.html` there is still the empty scaffold: it will be
+replaced by the generator. Copy or key the clips into `clips/` (names like `c1.mp4`, `c1_matte.webm`).
+
+## Remaining steps
+
+1. Resolve or work around the crashes (BUG-0001). Relaunch Rocket League as needed (the user does that); the plugin loads itself.
+2. Record clip 3's green pass (or all of clip 3), clips 4 and 5 (see table).
+3. Key each clip (about 1 min each):
+   `node ~/.claude/skills/rl-effects/scripts/make-matte.mjs <name>_green.mp4 <name>_matte.webm --normal <name>.mp4 --preview <name>.mp4 <name>_check.png 2`
+   and **look at each `_check.png`** (green or lime cars can be partly keyed out; see `two-pass-matte.md`). c1 and c2 are not keyed yet.
+4. Copy the clips and mattes into the project's `clips/`, write `spec.json` (shape in the header of
+   `skills/rl-effects/scripts/build-text-montage.mjs`) with five clips of `duration: 5`, the trims above, `audio: {src: "audio/song.mp3", start: 39.8,
+   fadeIn: 2, fadeOut: 1}`, then `node build-text-montage.mjs spec.json index.html`.
+5. `npx hyperframes check` (run from the project folder, from **PowerShell** if you ever transcribe again), `npx hyperframes snapshot` at the cuts, look at the frames,
+   then render only after the user approves: `npx hyperframes render --output renders/jocelyn_montage.mp4 --fps 60 --quality draft` first, `looks` after approval.
+   (Tested earlier: render of a 5 s text-behind project took 1m28s.)
+6. Tell the user: the words come from automatic transcription and may need correcting; the song is theirs; where the render is.
+
+## Facts worth remembering
+
+- The MCP server in the user's Claude Code session is the build from before the `record_clip` open-the-replay fix; a restart picks up
+  `bin\replay-mcp.exe` (already rebuilt). To rebuild while it runs, rename the exe first (see memory `dev-workflow-gotchas`).
+- Transcription model medium.en is now cached in `~/.cache/hyperframes/whisper`; no new download is needed.
+- Everything committed up to `403f617` plus this handoff; the generator `build-text-montage.mjs` and the Git Bash/PowerShell note are in the repo.
