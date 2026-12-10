@@ -35,3 +35,15 @@ func TestBuildMapsWallClockAndProjects(t *testing.T) {
 		t.Errorf("players = %+v", sc.Players)
 	}
 }
+
+func TestCameraCuts(t *testing.T) {
+	at := func(t float64, x float64) Frame {
+		return Frame{T: t, Frame: int(t * 30), Camera: CameraFrame{Loc: [3]float64{x, 0, 0}}}
+	}
+	// A camera following a car (80 uu per sample) is not a cut; a 3600 uu jump is.
+	frames := []Frame{at(0.0, 0), at(0.033, 80), at(0.066, 160), at(0.1, 3800), at(0.133, 3880)}
+	cuts := cameraCuts(frames)
+	if len(cuts) != 1 || cuts[0].Type != "camera_cut" || cuts[0].T != 0.1 {
+		t.Errorf("cuts = %+v, want one camera_cut at 0.1", cuts)
+	}
+}

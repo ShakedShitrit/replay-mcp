@@ -41,7 +41,7 @@ func TestResumeWall(t *testing.T) {
 }
 
 func TestSafeName(t *testing.T) {
-	for _, s := range []string{"test_goal2_v7", "47AA008211F1F0DEFB935084F4D6E9E4", "my clip.v2"} {
+	for _, s := range []string{"test_goal2_v7", "0123456789ABCDEF0123456789ABCDEF", "my clip.v2"} {
 		if !SafeName(s) {
 			t.Errorf("SafeName(%q) = false", s)
 		}

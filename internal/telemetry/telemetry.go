@@ -161,16 +161,19 @@ type CarFrame struct {
 // Event is something that happened in the clip.
 type Event struct {
 	T      float64 `json:"t"`
-	Type   string  `json:"type"` // touch, anchor
+	Type   string  `json:"type"` // touch, anchor, camera_cut
 	Player string  `json:"player,omitempty"`
 	Team   int     `json:"team,omitempty"`
 	Frame  int     `json:"frame"`
 }
 
 const (
-	touchDedupe = 0.15  // seconds
-	ballRadius  = 92.75 // uu, standard ball; samples carry the real one
-	carRadius   = 120.0 // uu, rough on-screen size of a car
+	touchDedupe = 0.15 // seconds
+	// A camera that moves further than this between two samples (about 1/30 s) has cut
+	// to another shot (the Director camera does this); no car or ball-following camera does.
+	cameraCutDistance = 1000.0 // uu
+	ballRadius        = 92.75  // uu, standard ball; samples carry the real one
+	carRadius         = 120.0  // uu, rough on-screen size of a car
 )
 
 // Build assembles the sidecar for the clip window [clipStart, clipEnd) in raw-video seconds.
@@ -212,6 +215,7 @@ func Build(samples []Sample, touches []Touch, sync Sync, clipStart, clipEnd floa
 		}
 		sc.Frames = append(sc.Frames, f)
 	}
+	sc.Events = append(sc.Events, cameraCuts(sc.Frames)...)
 	lastTouch := map[string]float64{}
 	for _, tc := range touches {
 		t := sync.VideoTime(tc.Wall) - clipStart
@@ -234,6 +238,21 @@ func Build(samples []Sample, touches []Touch, sync Sync, clipStart, clipEnd floa
 	sort.SliceStable(sc.Events, func(i, j int) bool { return sc.Events[i].T < sc.Events[j].T })
 	return sc
 }
+
+// cameraCuts finds the samples where the camera jumped to another shot. The plugin
+// reports the new camera a couple of video frames before the game draws it, so the
+// screen positions in the sidecar are wrong from the cut's t for about 0.1 s.
+func cameraCuts(frames []Frame) []Event {
+	var out []Event
+	for i := 1; i < len(frames); i++ {
+		if length(sub3(frames[i].Camera.Loc, frames[i-1].Camera.Loc)) > cameraCutDistance {
+			out = append(out, Event{T: frames[i].T, Type: "camera_cut", Frame: frames[i].Frame})
+		}
+	}
+	return out
+}
+
+func sub3(a, b [3]float64) [3]float64 { return [3]float64{a[0] - b[0], a[1] - b[1], a[2] - b[2]} }
 
 // FrameTime returns the raw-video time of the first sample at or after `frame`.
 func FrameTime(samples []Sample, sync Sync, frame int) (float64, bool) {

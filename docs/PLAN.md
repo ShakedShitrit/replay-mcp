@@ -145,10 +145,10 @@ The static header holds map, team colors, resolution and fps. In HyperFrames, th
 |---|---|
 | M1 offline indexing | Done (header parser + cached in-game scan instead of rrrocket) |
 | M2 plugin core | Done |
-| M3 recording + telemetry | Done: clean HUD, 5 real touches instead of 20 false ones, resume-onset sync (with camera freeze), sphere-outline ball projection, Director overlay verified |
+| M3 recording + telemetry | Done, with one known limit: with the Director camera the plugin reports a shot change about 0.06 s before the game draws it, so ball/car screen positions are wrong for ~0.1 s after each cut. The sidecar now marks these as `camera_cut` events and the editing helpers avoid them; fixed/held/track cameras (presets) are exact |
 | M4 cosmetics / stadium / FX | Done (loadouts, paints, decals, ball, car rotate, map change, stadium colours, Replay FX, rename) |
 | M5 camera tracks + presets | Done: all six presets checked on screen; 1× vs 0.5× recordings of `reveal_pullback` agree (camera-minus-car offset within 20 uu, the rest being sub-frame sampling) |
-| M6 skill + template + installer | Not started (`skills/`, `scripts/` don't exist yet) |
+| M6 skill + template + installer | Written: `skills/rl-montage` (SKILL.md, 5 references), `templates/hyperframes` (helper library, telemetry embed script, starter composition), `scripts/install.ps1` (dry run and server build tested; plugin/MCP/skill install steps not run). The ball match cut was verified in a browser with GSAP and real clips (ball position and size continuous across the cut, no empty edges). **Not tested:** a real HyperFrames render, `hyperframes check`, or the full 2-replay/3-clock-time run, because the HyperFrames CLI is not installed here |
 | ffmpeg recorder backend | Config option exists; recorder not implemented |
 
 ### Retest 2026-12-09 (evening)
@@ -157,9 +157,9 @@ The static header holds map, team colors, resolution and fps. In HyperFrames, th
 - Fixed: Replay FX `focus_blur` ↔ `focus_strength` were swapped (confirmed with the F-menu slider: Focus Blur = `CameraDOFKernel`, 2-32); `KeepHud` ran outside the `bridge_` null check.
 - Working with OBS: `obs_status`, `preview_frame`, `record_clip` (goal #2, 7.98 s, 5 touches).
 - Fixed: `camera set` hold didn't keep the pose because the fly camera keeps re-placing itself around its focus actor (the focused player). `camera.set` now clears the focus (`SetFocusActor("None")`); verified holding while paused and playing. A post-hook on `CameraState_ReplayFly_TA.UpdatePOV` also re-applies the hold.
-- Fixed: resume sync failed when the pre-roll pause landed on a Director **StadiumSide** shot, which keeps panning while paused. `record_clip` now freezes the current camera pose while parked and hands control back to the previous mode right after resume, and the onset detector accepts small but sustained motion (a held camera only sees the cars and ball move). Verified: `test_goal2_v7` synced at ±8 ms, and the ball overlay sits on the ball through the shot in Director mode, so the Director overlay issue below is resolved.
+- Fixed: resume sync failed when the pre-roll pause landed on a Director **StadiumSide** shot, which keeps panning while paused. `record_clip` now freezes the current camera pose while parked and hands control back to the previous mode right after resume, and the onset detector accepts small but sustained motion (a held camera only sees the cars and ball move). Verified: `test_goal2_v7` synced at ±8 ms and the ball overlay sat on the ball at most of the sampled times. A later check found the Director camera's shot changes still leave a ~0.06 s window where the telemetry camera leads the video (see the status table and the section below).
 
-### Resolved: Director camera overlay (kept for history)
+### Director camera overlay: mostly fixed, one known limit
 In Director camera mode, the ball overlay misses the ball around the moment of the shot during playback. Frozen at that exact frame it matches perfectly, so the projection math is right. During playback the Director camera seems to draw a different view than the one the plugin samples (an extra zoom or pan). A debug plugin build that logs every camera value the game exposes was staged to find which one matches the video. Clips with fixed or held cameras match exactly. When this is done, turn the plugin's debug switch back off.
 
 ## Notes and risks
@@ -169,3 +169,6 @@ In Director camera mode, the ball overlay misses the ball around the moment of t
 - Stadium colours require the ColorChanger BakkesMod plugin.
 - Untrusted inputs: replay headers and AlphaConsole packs are often shared files. Clip names and folders must be plain names (`clip.SafeName`), pack texture paths must stay inside their folder, and the old `console.exec` escape hatch was replaced by `cvar`, which sets one registered cvar through the cvar API (never the console parser) and refuses `replaybridge_*`.
 - Follow-up: the Go client doesn't verify who owns `\\.\pipe\replaybridge`. Another Windows user on the same PC could create it first and feed fake replies. Fix by checking the pipe server's process owner (GetNamedPipeServerProcessId) or by using a per-user pipe name.
+
+### Director camera: what is known
+A Director shot change shows up in the plugin's camera sample (`GetPOV`) about 0.06 s (3 video frames) before the game draws it; this was the same in both recordings checked (telemetry cut at 2.577 s, video cut at 2.633 s). Outside those windows the overlay sits on the ball. Not yet understood: whether the lead is the camera blending, a render-queue delay, or the sample point in the tick. Until it is, the sidecar emits `camera_cut` events and `rl-telemetry.js` (`reliable`, `visibleBallTime`, `ballMatchCut`) avoids [cut − 0.02 s, cut + 0.12 s]. Camera tracks, `shot` presets and held cameras do not have the problem.
