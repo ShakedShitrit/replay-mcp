@@ -23,12 +23,21 @@ record_clip {replay, goal | clock | start_frame/end_frame, shot:"ball_chase", na
 ## Key
 
 ```
-node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --preview take1.mp4 check.png 2.0
+node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --normal take1.mp4 --preview take1.mp4 check.png 2.0
 ```
 
-- Output: VP9 with alpha (`.webm`), the same size and frame rate as the recording. About a minute for a 5 s 1080p60 clip.
+- Output: VP9 with alpha (`.webm`), the same size and frame rate as the recording. About a minute for a clip of 5-8 s at 1080p60.
+- **Always pass `--normal <name>.mp4`.** It takes the colours from the normal pass and only the transparency from the green pass. In the
+  green pass the cars pick up green light from the environment (a lime car measured 154 green against 112 in the normal pass), and
+  removing it afterwards (`despill`, used without `--normal`) shifts paint colours: a lime-yellow car came out orange.
 - The game's green is `#00FE20`, not pure green; the script keys exactly that. `--similarity` and `--blend` widen or
   soften the edge; `--no-despill` keeps the green tint some edges pick up.
+- **Tolerance matters.** Measured on a test clip: at `--similarity 0.10` about 9% of a lime-yellow car's pixels were see-through
+  (its paint is close to the key green), at `0.06` both cars were over 99% opaque with about 0.1% of the background leaking, and
+  below about `0.04` the background stops keying out (the green varies slightly after video compression). The default is `0.06`.
+  If text shows through a car, lower it a little; if scenery speckles the matte, raise it.
+- **Green cars.** A car painted close to the screen's green will be partly keyed out whatever the tolerance. Check each car in
+  `check.png`; if one is affected, tell the user (a different car paint, or the other pass colour, is the fix).
 - `check.png`: top row normal and green pass, bottom row the matte over red and the composite. Look for: a red or
   green fringe around the car (raise `--blend`, keep despill), parts of the scene left in the matte, and a doubled car in
   the composite (the passes are out of line).

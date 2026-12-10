@@ -131,6 +131,20 @@ func (d *Deps) openReplay(ctx context.Context, idx *replayfile.Index, t float64)
 	})
 }
 
+// ensureOpen opens idx at replay time t unless it is already the open replay.
+func (d *Deps) ensureOpen(ctx context.Context, idx *replayfile.Index, t float64) error {
+	if raw, err := d.call(ctx, 5*time.Second, "replay.info", nil); err == nil {
+		var info struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(raw, &info) == nil && strings.EqualFold(info.ID, idx.ReplayID) {
+			return nil
+		}
+	}
+	_, err := d.openReplay(ctx, idx, t)
+	return err
+}
+
 // openIndex loads the index of the replay currently open in the game.
 func (d *Deps) openIndex(ctx context.Context) (*replayfile.Index, error) {
 	raw, err := d.call(ctx, 5*time.Second, "replay.info", nil)

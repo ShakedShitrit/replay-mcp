@@ -113,6 +113,10 @@ func (d *Deps) recordClip(ctx context.Context, _ *mcp.CallToolRequest, a recordA
 		dir = idx.Hash
 	}
 	if a.Shot != "" {
+		// The preset is loaded into the open replay, so it has to be open first.
+		if err := d.ensureOpen(ctx, idx, idx.TimeAt(max(0, r.Start-30))); err != nil {
+			return nil, nil, fmt.Errorf("open replay: %w", err)
+		}
 		endShot, err := d.applyShot(ctx, idx, a.Shot, r)
 		if err != nil {
 			return nil, nil, err

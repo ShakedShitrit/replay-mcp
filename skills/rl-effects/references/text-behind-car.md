@@ -20,7 +20,7 @@ camera works too.
 2. **Preview** (`preview_frame`) at the start, the shot and the end: the car should stay in the lower or middle part of the frame
    so the text has room above and around it.
 3. **Record both passes:** `record_clip {..., shot, matte:true, name:"take1"}` gives `take1.mp4` and `take1_green.mp4`.
-4. **Key** the green pass: `node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --preview take1.mp4 check.png 2`
+4. **Key** the green pass: `node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --normal take1.mp4 --preview take1.mp4 check.png 2`
    and look at `check.png` (see two-pass-matte.md).
 5. **Word timings.** Cut the song segment, then transcribe it **after asking the user** (it downloads a speech model, from
    75 MB up to 3 GB):
