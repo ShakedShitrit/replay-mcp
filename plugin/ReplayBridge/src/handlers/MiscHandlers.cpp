@@ -125,13 +125,20 @@ void RegisterMiscHandlers(Bridge& b)
 
     b.rpc.Register("console.exec", "Run a BakkesMod console command {command}",
                    [&b](const json& p, const Responder& r) {
-                       const auto cmd = Param<std::string>(p, "command");
-                       // The debug gate and plugin loading stay with the user (F6 console),
-                       // so an RPC client can't unlock memory access or load other DLLs.
-                       auto first = cmd.substr(0, cmd.find_first_of(" \t;"));
+                       auto cmd = Param<std::string>(p, "command");
+                       // One plain command only. The debug gate, plugin loading and anything
+                       // that runs or persists other commands stay with the user (F6 console),
+                       // so an RPC client can't unlock memory access, load DLLs or plant binds.
+                       cmd.erase(0, cmd.find_first_not_of(" \t"));
+                       if (cmd.empty())
+                           throw RpcError(rpc::kInvalidParams, "empty command");
+                       if (std::ranges::any_of(cmd, [](unsigned char c) { return c < 0x20 || c == 0x7f || c == ';'; }))
+                           throw RpcError(rpc::kInvalidParams, "console.exec takes a single command (no ';', newlines or control characters)");
+                       auto first = cmd.substr(0, cmd.find_first_of(" \t"));
                        std::ranges::transform(first, first.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-                       if (cmd.find(';') != std::string::npos || first == "replaybridge_debug" || first == "plugin")
-                           throw RpcError(rpc::kInvalidParams, "console.exec can't run '" + first + "' or chained commands; use the F6 console");
+                       static const std::set<std::string> kBlocked{"exec", "bind", "unbind", "alias", "writeconfig", "sleep"};
+                       if (kBlocked.contains(first) || first.starts_with("plugin") || first.starts_with("replaybridge_"))
+                           throw RpcError(rpc::kInvalidParams, "console.exec can't run '" + first + "'; use the F6 console");
                        b.cv->executeCommand(cmd, false);
                        r.Ok({{"executed", cmd}});
                    });
