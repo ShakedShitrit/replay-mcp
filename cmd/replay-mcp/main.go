@@ -49,6 +49,7 @@ func main() {
 	tools.RegisterLive(server, deps)
 	tools.RegisterLook(server, deps)
 	tools.RegisterCapture(server, deps)
+	tools.RegisterShots(server, deps)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

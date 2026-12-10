@@ -25,6 +25,7 @@ add_library(ReplayBridge SHARED
   src/PipeServer.cpp
   src/Dispatcher.cpp
   src/Scanner.cpp
+  src/CameraTrack.cpp
   src/handlers/ReplayHandlers.cpp
   src/handlers/SceneHandlers.cpp
   src/handlers/CameraHandlers.cpp

@@ -58,9 +58,9 @@ func RegisterLive(s *mcp.Server, d *Deps) {
 	}, d.playerRename)
 
 	mcp.AddTool(s, &mcp.Tool{
-		Name:        "console_exec",
-		Description: "Run a BakkesMod console command in game (escape hatch for anything the other tools don't cover).",
-	}, d.consoleExec)
+		Name:        "cvar",
+		Description: "Read or set one BakkesMod cvar (escape hatch for settings the other tools don't cover). Omit value to read. Console commands can't be run.",
+	}, d.cvar)
 }
 
 func (d *Deps) call(ctx context.Context, timeout time.Duration, method string, params any) (json.RawMessage, error) {
@@ -373,10 +373,15 @@ func (d *Deps) playerRename(ctx context.Context, _ *mcp.CallToolRequest, a renam
 	return rawResult(d.call(ctx, 5*time.Second, "player.rename", map[string]any{"player": a.Player, "name": a.Name}))
 }
 
-type consoleArgs struct {
-	Command string `json:"command" jsonschema:"BakkesMod console command"`
+type cvarArgs struct {
+	Name  string  `json:"name" jsonschema:"cvar name"`
+	Value *string `json:"value,omitempty" jsonschema:"new value; omit to read"`
 }
 
-func (d *Deps) consoleExec(ctx context.Context, _ *mcp.CallToolRequest, a consoleArgs) (*mcp.CallToolResult, any, error) {
-	return rawResult(d.call(ctx, 5*time.Second, "console.exec", map[string]any{"command": a.Command}))
+func (d *Deps) cvar(ctx context.Context, _ *mcp.CallToolRequest, a cvarArgs) (*mcp.CallToolResult, any, error) {
+	p := map[string]any{"name": a.Name}
+	if a.Value != nil {
+		p["value"] = *a.Value
+	}
+	return rawResult(d.call(ctx, 5*time.Second, "cvar", p))
 }

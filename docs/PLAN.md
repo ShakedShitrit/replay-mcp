@@ -78,17 +78,18 @@ replay-mcp/
   - `camera.get`, `camera.set`, `camera.mode`, `camera.modes`, `camera.focus`, `camera.player_settings`, `camera.release`
   - `fx.get`, `fx.set`, `fx.reset`: Replay FX (focus distance, blur and strength, and the other F-menu values)
   - Cosmetics, registered by `Cosmetics`: loadout get/set/reset, item search, paints and colour palettes, decals and ball textures (AlphaConsole format), ball hide, car rotate, map change, stadium colours (through the ColorChanger plugin)
-  - `player.rename`, `hud.set`, `console.exec`
+  - `player.rename`, `hud.set`, `cvar` (read or set one cvar; console commands can't be run)
   - `telemetry.start`, `telemetry.stop`
   - `reflect.*`, `debug.*`: diagnostics only
-- **Methods (planned):** `camera.track.load/play/clear`. A track is a set of keyframes (replay time → position, rotation or look-at target {ball | car id | point}, FOV, roll) with interpolation (linear, catmull, ease). It is evaluated every frame against the *replay time*, so re-records come out identical at any playback speed.
+  - `camera.track.set`, `camera.track.get`: a track is a set of keyframes (replay time → position, look-at target or rotation, FOV, roll). Positions and aim points are a fixed point, the ball, or a car, with an offset in world or heading space. Interpolation is linear, smooth or spline (Catmull-Rom). It is evaluated every frame against the *replay time*, so re-records match at any playback speed. `camera.release` and `camera.mode` end it.
 
 ## Go MCP server: tool surface
 - **Offline** (`offline.go`): `replay_list`, `replay_index`, `moment_resolve`, `replay_find_moments`. The header provides goals and score. Clock mapping and touches come from the cached result of an in-game `replay_scan`.
-- **Live** (`live.go`): `bridge_status`, `replay_open`, `replay_control`, `replay_scan`, `scene_snapshot`, `camera`, `hud_set`, `player_rename`, `console_exec`.
+- **Live** (`live.go`): `bridge_status`, `replay_open`, `replay_control`, `replay_scan`, `scene_snapshot`, `camera`, `hud_set`, `player_rename`, `cvar`.
 - **Look** (`look.go`): `cosmetics`, `items`, `ball`, `car_rotate`, `map`, `stadium_colors`, `replay_fx`.
 - **Capture** (`capture.go`): `obs_status`, `preview_frame` (returns an **image** so Claude can judge the framing before recording), `record_clip`.
-- **Planned:** `camera_track_set`, `shot_preset` (Go generates the keyframes: `ball_chase`, `orbit_car`, `goal_line_low`, `reveal_pullback`, `top_down`, `follow_then_whip`), `record_batch(shots.json)`.
+- **Shots** (`shots.go`, package `internal/shots`): `camera_track` (raw keyframes), `shot_preset` (Go generates the keyframes: `ball_chase`, `orbit_car`, `goal_line_low`, `reveal_pullback`, `top_down`, `follow_then_whip`), and `record_clip shot=<preset>`, which applies a preset for one clip and restores the camera mode.
+- **Planned:** `record_batch(shots.json)`.
 
 ### `record_clip` steps
 1. Stage the scene: cosmetics, FX, camera, and hide the HUD (restored afterwards).
@@ -133,7 +134,7 @@ The static header holds map, team colors, resolution and fps. In HyperFrames, th
 
 ## Milestones
 1. **Go skeleton + offline indexing:** config, MCP server, header parser, index cache, clock→frame resolver, find_moments. *Verify:* unit tests on a real `.replay`; `moment_resolve("2:13")` lands inside the scorer's goal window.
-2. **Plugin core:** pipe server, dispatcher, replay control, scan, scene snapshot, camera, console exec, HUD toggle. *Verify:* `bridgectl` opens a replay, seeks, pauses, sets the camera and prints a snapshot.
+2. **Plugin core:** pipe server, dispatcher, replay control, scan, scene snapshot, camera, cvar access, HUD toggle. *Verify:* `bridgectl` opens a replay, seeks, pauses, sets the camera and prints a snapshot.
 3. **Recording + preview + telemetry:** OBS recorder, `preview_frame`, telemetry sampler, `record_clip` with resume-onset sync. *Verify:* a 6 s clip of a goal is trimmed to within ±1 frame, and the projected ball overlay drawn on the video lands on the ball.
 4. **Cosmetics/stadium/names/items/FX:** ReplayManipulator-style features behind RPC, `items` search, map change, stadium colours, Replay FX. *Verify:* change paint, decal, name, stadium and FX, confirm with `preview_frame`, and check that the changes survive seeks.
 5. **Camera tracks + shot presets:** keyframe evaluation in the plugin, preset generators in Go. *Verify:* record the same preset at 1× and 0.5× and diff the per-frame camera in the telemetry; they should match at equal replay times.
@@ -146,7 +147,7 @@ The static header holds map, team colors, resolution and fps. In HyperFrames, th
 | M2 plugin core | Done |
 | M3 recording + telemetry | Done: clean HUD, 5 real touches instead of 20 false ones, resume-onset sync (with camera freeze), sphere-outline ball projection, Director overlay verified |
 | M4 cosmetics / stadium / FX | Done (loadouts, paints, decals, ball, car rotate, map change, stadium colours, Replay FX, rename) |
-| M5 camera tracks + presets | Not started |
+| M5 camera tracks + presets | Done: all six presets checked on screen; 1× vs 0.5× recordings of `reveal_pullback` agree (camera-minus-car offset within 20 uu, the rest being sub-frame sampling) |
 | M6 skill + template + installer | Not started (`skills/`, `scripts/` don't exist yet) |
 | ffmpeg recorder backend | Config option exists; recorder not implemented |
 
@@ -166,5 +167,5 @@ In Director camera mode, the ball overlay misses the ball around the moment of t
 - Code adapted from ReplayManipulator keeps its MIT attribution.
 - Reflection-based features (Replay FX) depend on game memory layout; they find everything at runtime and fail cleanly if a scan doesn't match after a game update.
 - Stadium colours require the ColorChanger BakkesMod plugin.
-- Untrusted inputs: replay headers and AlphaConsole packs are often shared files. Clip names and folders must be plain names (`clip.SafeName`), pack texture paths must stay inside their folder, and `console.exec` runs one plain command only (no `;`, newlines or control characters) and refuses `plugin*`, `replaybridge_*`, `exec`, `bind`/`unbind`, `alias`, `writeconfig` and `sleep`. It stays a denylist on purpose: it is the escape hatch for BakkesMod commands the tools do not cover.
+- Untrusted inputs: replay headers and AlphaConsole packs are often shared files. Clip names and folders must be plain names (`clip.SafeName`), pack texture paths must stay inside their folder, and the old `console.exec` escape hatch was replaced by `cvar`, which sets one registered cvar through the cvar API (never the console parser) and refuses `replaybridge_*`.
 - Follow-up: the Go client doesn't verify who owns `\\.\pipe\replaybridge`. Another Windows user on the same PC could create it first and feed fake replies. Fix by checking the pipe server's process owner (GetNamedPipeServerProcessId) or by using a per-user pipe name.

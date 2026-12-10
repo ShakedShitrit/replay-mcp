@@ -123,23 +123,29 @@ void RegisterMiscHandlers(Bridge& b)
                        r.Ok({{"player", original}, {"display_name", shown}});
                    });
 
-    b.rpc.Register("console.exec", "Run a BakkesMod console command {command}",
+    b.rpc.Register("cvar", "Read or set one BakkesMod cvar {name, value?}; commands are not run",
                    [&b](const json& p, const Responder& r) {
-                       auto cmd = Param<std::string>(p, "command");
-                       // One plain command only. The debug gate, plugin loading and anything
-                       // that runs or persists other commands stay with the user (F6 console),
-                       // so an RPC client can't unlock memory access, load DLLs or plant binds.
-                       cmd.erase(0, cmd.find_first_not_of(" \t"));
-                       if (cmd.empty())
-                           throw RpcError(rpc::kInvalidParams, "empty command");
-                       if (std::ranges::any_of(cmd, [](unsigned char c) { return c < 0x20 || c == 0x7f || c == ';'; }))
-                           throw RpcError(rpc::kInvalidParams, "console.exec takes a single command (no ';', newlines or control characters)");
-                       auto first = cmd.substr(0, cmd.find_first_of(" \t"));
-                       std::ranges::transform(first, first.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-                       static const std::set<std::string> kBlocked{"exec", "bind", "unbind", "alias", "writeconfig", "sleep"};
-                       if (kBlocked.contains(first) || first.starts_with("plugin") || first.starts_with("replaybridge_"))
-                           throw RpcError(rpc::kInvalidParams, "console.exec can't run '" + first + "'; use the F6 console");
-                       b.cv->executeCommand(cmd, false);
-                       r.Ok({{"executed", cmd}});
+                       // Cvars are set through the cvar API, never the console parser, so
+                       // nothing here can run commands (plugin load, exec, bind, ...). The
+                       // plugin's own debug gate stays with the user (F6 console).
+                       const auto name = Param<std::string>(p, "name");
+                       const bool plain = !name.empty() && std::ranges::all_of(name, [](unsigned char c) {
+                           return std::isalnum(c) || c == '_';
+                       });
+                       if (!plain)
+                           throw RpcError(rpc::kInvalidParams, "cvar name must be letters, digits and _");
+                       std::string lower = name;
+                       std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                       if (lower.starts_with("replaybridge_"))
+                           throw RpcError(rpc::kInvalidParams, name + " can only be changed in the F6 console");
+                       auto cvar = b.cv->getCvar(name);
+                       if (!cvar)
+                           throw RpcError(rpc::kInvalidParams, "no cvar named " + name);
+                       if (p.contains("value"))
+                       {
+                           const auto& v = p.at("value");
+                           cvar.setValue(v.is_string() ? v.get<std::string>() : v.dump());
+                       }
+                       r.Ok({{"name", name}, {"value", cvar.getStringValue()}, {"description", cvar.getDescription()}});
                    });
 }

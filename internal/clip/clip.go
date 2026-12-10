@@ -422,17 +422,19 @@ func shortID(id string) string {
 func round(f float64) float64 { return math.Round(f*1000) / 1000 }
 
 // freezeCamera holds the camera at the pose it shows now and returns a func that
-// hands it back to the mode it was in. A camera the user already holds is left
-// alone, and so is any camera the plugin can't read.
+// hands it back to the mode it was in. A held camera or a camera track (driven by
+// replay time, so still while paused) is left alone, and so is any camera the
+// plugin can't read.
 func (r *Recorder) freezeCamera(ctx context.Context) (thaw func()) {
 	var cam struct {
 		Mode     string         `json:"mode"`
 		Hold     bool           `json:"hold"`
+		Track    bool           `json:"track"`
 		FOV      float64        `json:"fov"`
 		Location map[string]any `json:"location"`
 		Rotation map[string]any `json:"rotation"`
 	}
-	if err := r.call(ctx, 5*time.Second, "camera.get", nil, &cam); err != nil || cam.Hold || cam.Location == nil {
+	if err := r.call(ctx, 5*time.Second, "camera.get", nil, &cam); err != nil || cam.Hold || cam.Track || cam.Location == nil {
 		return func() {}
 	}
 	if err := r.call(ctx, 5*time.Second, "camera.set", map[string]any{

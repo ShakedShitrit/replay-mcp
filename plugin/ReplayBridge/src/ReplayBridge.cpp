@@ -133,6 +133,7 @@ void ReplayBridgePlugin::TrackReplayChanges(float dt)
     {
         // Leaving (or switching) replays invalidates holds, renames and scans of the old one.
         bridge_->camera_hold = {};
+        bridge_->camera_track = {};
         bridge_->renames.clear();
         bridge_->original_names.clear();
         bridge_->hud_state = {};

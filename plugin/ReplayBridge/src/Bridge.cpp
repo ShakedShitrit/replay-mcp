@@ -147,6 +147,11 @@ void Bridge::Log(const std::string& msg) const
 
 void Bridge::ApplyCameraHold()
 {
+    if (camera_track.active)
+    {
+        ApplyCameraTrack();
+        return;
+    }
     if (!camera_hold.active || !gw->IsInReplay())
         return;
     auto cam = gw->GetCamera();
@@ -162,10 +167,11 @@ void Bridge::ApplyCameraHold()
 
 void Bridge::ReleaseCamera()
 {
-    if (camera_hold.fov && gw->IsInReplay())
+    if ((camera_hold.fov || camera_track.active) && gw->IsInReplay())
         if (auto cam = gw->GetCamera(); !cam.IsNull())
             cam.SetLockedFOV(false);
     camera_hold = {};
+    camera_track = {};
 }
 
 float RenderedFov(CameraWrapper cam)

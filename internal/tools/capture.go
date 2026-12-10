@@ -9,7 +9,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/ShakedShitrit/replay-mcp/internal/clip"
-	"github.com/ShakedShitrit/replay-mcp/internal/moment"
 )
 
 // RegisterCapture adds OBS-backed tools: status, preview screenshots and clip recording.
@@ -29,7 +28,7 @@ func RegisterCapture(s *mcp.Server, d *Deps) {
 		Name: "record_clip",
 		Description: "Record one moment of a replay to an MP4 plus a telemetry sidecar (.telemetry.json: per-frame camera, ball and car positions with screen-space x/y, touch and anchor events) for editing in HyperFrames. " +
 			"Give the window as start_frame/end_frame, or as a moment like moment_resolve (clock, goal, player, pre, post). " +
-			"speed < 1 records native slow motion. Stage cosmetics, camera and replay_fx first. Uses OBS; takes about the clip's length in real time.",
+			"speed < 1 records native slow motion. shot applies a camera preset for the clip. Stage cosmetics, camera and replay_fx first. Uses OBS; takes about the clip's length in real time.",
 	}, d.recordClip)
 }
 
@@ -89,6 +88,7 @@ type recordArgs struct {
 	Speed       float64 `json:"speed,omitempty" jsonschema:"playback speed while recording; 0.5 or 0.25 = slow motion (default 1)"`
 	KeepHUD     bool    `json:"keep_hud,omitempty" jsonschema:"keep scoreboard, nameplates and replay controls visible"`
 	Name        string  `json:"name,omitempty" jsonschema:"file name (without extension)"`
+	Shot        string  `json:"shot,omitempty" jsonschema:"camera preset for this clip (see shot_preset); default keeps the current camera"`
 }
 
 func (d *Deps) recordClip(ctx context.Context, _ *mcp.CallToolRequest, a recordArgs) (*mcp.CallToolResult, any, error) {
@@ -96,28 +96,9 @@ func (d *Deps) recordClip(ctx context.Context, _ *mcp.CallToolRequest, a recordA
 	if err != nil {
 		return nil, nil, err
 	}
-	start, end, anchor := a.StartFrame, a.EndFrame, a.AnchorFrame
-	if end <= start {
-		opt := moment.Options{Player: d.player(idx, a.Player), Pre: a.Pre, Post: a.Post}
-		var w moment.Window
-		switch {
-		case a.Goal > 0:
-			w, err = moment.ResolveGoal(idx, a.Goal, opt)
-		case a.Clock != "":
-			var c moment.Clock
-			if c, err = moment.ParseClock(a.Clock); err == nil {
-				var ws []moment.Window
-				if ws, err = moment.Resolve(idx, c, opt); err == nil {
-					w = ws[0]
-				}
-			}
-		default:
-			err = fmt.Errorf("give start_frame/end_frame, clock or goal")
-		}
-		if err != nil {
-			return nil, nil, err
-		}
-		start, end, anchor = w.StartFrame, w.EndFrame, w.AnchorFrame
+	r, err := d.resolveMoment(idx, momentSpec{a.StartFrame, a.EndFrame, a.AnchorFrame, a.Clock, a.Goal, a.Player, a.Pre, a.Post})
+	if err != nil {
+		return nil, nil, err
 	}
 	if a.Name != "" && !clip.SafeName(a.Name) {
 		return nil, nil, fmt.Errorf("name must be a plain file name (letters, digits, space, _ - .), got %q", a.Name)
@@ -126,13 +107,20 @@ func (d *Deps) recordClip(ctx context.Context, _ *mcp.CallToolRequest, a recordA
 	if !clip.SafeName(dir) {
 		dir = idx.Hash
 	}
+	if a.Shot != "" {
+		endShot, err := d.applyShot(ctx, idx, a.Shot, r)
+		if err != nil {
+			return nil, nil, err
+		}
+		defer endShot()
+	}
 	rec := &clip.Recorder{
 		Bridge: d.Bridge, OBS: d.OBS, FFmpeg: d.Config.FFmpegPath, Encoder: d.Config.Recorder.Encoder,
 		Width: d.Config.Recorder.Width, Height: d.Config.Recorder.Height, FPS: d.Config.Recorder.FPS,
 	}
 	res, err := rec.Record(ctx, clip.Request{
 		ReplayID: idx.ReplayID, ReplayPath: idx.Path, MapName: idx.MapName,
-		StartFrame: start, EndFrame: end, AnchorFrame: anchor,
+		StartFrame: r.Start, EndFrame: r.End, AnchorFrame: r.Anchor,
 		Speed: a.Speed, CleanHUD: !a.KeepHUD, Name: a.Name,
 		OutDir: filepath.Join(d.Config.Workspace, "clips", dir),
 	})

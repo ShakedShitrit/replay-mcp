@@ -2,6 +2,7 @@
 
 #include "Dispatcher.h"
 #include "Reflection.h"
+#include "CameraTrack.h"
 
 class PipeServer;
 class ScanJob;
@@ -28,6 +29,8 @@ struct Bridge
     PipeServer* server = nullptr;
 
     CameraHold camera_hold;
+    // A keyframed camera track; while active it overrides the hold.
+    CameraTrack camera_track;
     bool telemetry_on = false;
     bool telemetry_changes_only = false;
     int telemetry_last_frame = -1;
@@ -71,10 +74,17 @@ struct Bridge
     void Emit(const std::string& event, json data) const;
     void Log(const std::string& msg) const;
     void ApplyCameraHold();
+    void ApplyCameraTrack();
     // ReleaseCamera drops the hold and undoes the FOV lock a held fov leaves behind.
     void ReleaseCamera();
     void ApplyRenames();
 };
+
+// FlyModeName finds the replay's free-fly camera mode among the viewer's modes.
+std::string FlyModeName(ReplayViewerDataWrapper& viewer);
+// ParseTrack validates camera.track.set params (keys, interp) into an active track.
+CameraTrack ParseTrack(const json& p, const Bridge& b);
+json TrackToJson(const CameraTrack& t);
 
 // ReplayInfo describes the open replay: ids, length, playhead, clock, speed, score.
 json ReplayInfo(const Bridge& b);

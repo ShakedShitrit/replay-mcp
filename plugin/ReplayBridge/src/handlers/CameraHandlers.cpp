@@ -12,7 +12,8 @@ json CameraState(const Bridge& b)
              {"fov", RenderedFov(cam)},
              {"state", cam.GetCameraState()},
              {"focus", cam.GetFocusActor()},
-             {"hold", b.camera_hold.active}};
+             {"hold", b.camera_hold.active},
+             {"track", b.camera_track.active}};
     try
     {
         out["mode"] = b.Viewer().GetCameraMode();
@@ -23,7 +24,8 @@ json CameraState(const Bridge& b)
     return out;
 }
 
-// FlyModeName finds the replay's free-fly camera mode among the viewer's modes.
+} // namespace
+
 std::string FlyModeName(ReplayViewerDataWrapper& viewer)
 {
     for (const auto& m : viewer.GetCameraModes())
@@ -35,8 +37,6 @@ std::string FlyModeName(ReplayViewerDataWrapper& viewer)
     }
     return "";
 }
-} // namespace
-
 void RegisterCameraHandlers(Bridge& b)
 {
     b.rpc.Register("camera.get", "Current camera pose (location, rotation in degrees, fov), state, focus and mode",
@@ -97,7 +97,25 @@ void RegisterCameraHandlers(Bridge& b)
             r.Ok(CameraState(b));
         });
 
-    b.rpc.Register("camera.release", "Stop holding the camera pose", [&b](const json&, const Responder& r) {
+    b.rpc.Register(
+        "camera.track.set",
+        "Drive the camera with keyframes on the replay timeline {keys: [{t (replay s), pos, look | rot, fov?, roll?}], "
+        "interp: linear|smooth|spline}. pos/look: {x,y,z} | \"ball\" | \"car:<player>\" | {target, offset, frame: world|heading}. "
+        "Replaces any hold; camera.release or camera.mode ends it",
+        [&b](const json& p, const Responder& r) {
+            auto track = ParseTrack(p, b);
+            b.ReleaseCamera();
+            b.camera_track = std::move(track);
+            b.ApplyCameraTrack();
+            auto out = TrackToJson(b.camera_track);
+            out["camera"] = CameraState(b);
+            r.Ok(out);
+        });
+
+    b.rpc.Register("camera.track.get", "The loaded camera track, if any",
+                   [&b](const json&, const Responder& r) { r.Ok(TrackToJson(b.camera_track)); });
+
+    b.rpc.Register("camera.release", "Stop holding the camera pose or playing a camera track", [&b](const json&, const Responder& r) {
         b.ReleaseCamera();
         r.Ok(CameraState(b));
     });
