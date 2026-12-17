@@ -9,6 +9,7 @@
 | `moment_resolve` by clock finds nothing | The replay has not been scanned. Run `replay_scan` once, or use `goal`. Also try `slack: 2`; the clock ticks in whole seconds. |
 | Clock matches several moments | Expected. Show the candidates and let the user pick; `player` ranks one player's events first. |
 | `record_clip` warning "resume sync failed" | The recording could not be aligned to the game, so overlays may lag. Re-record. If it repeats, check OBS is capturing the game and not paused/recording elsewhere. |
+| Clip ends before the goal, or overlays are a second off | The start sync fell back to the raw OBS timecode, which runs about a second behind the game. `record_clip` now falls back to camera-motion sync first (its warning says "aligned by camera motion"); if both fail it says so, and the clip needs a longer `post`. Old clips can be checked by correlating the sidecar's camera speed with the video's frame-to-frame change. |
 | Clip has a HUD | `keep_hud` was set, or `hud_set` was changed. `hud_set {all:false}` hides it again. |
 | Camera does nothing / snaps back | A held camera or track is active, or the mode is not Fly. `camera release` then `camera mode`. `camera set` clears the focus player automatically. |
 | Replay FX sliders do nothing | They only apply in the replay viewer; use `replay_fx get` to see current values. After a game update the plugin's reflection layer may not find the settings; tell the user and check the plugin log. |

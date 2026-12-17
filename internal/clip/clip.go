@@ -254,7 +254,13 @@ func (r *Recorder) Record(ctx context.Context, req Request) (res *Result, err er
 		}
 	}
 	if syncErr != nil {
-		warnings = append(warnings, "resume sync failed, using the OBS timecode (overlays may lag by the capture delay): "+syncErr.Error())
+		// The paused picture was not still enough to see playback resume: align by camera motion instead.
+		if cs, err := r.cameraSync(ctx, raw, ev.samples, sync); err == nil {
+			warnings = append(warnings, fmt.Sprintf("resume sync failed (%v); aligned by camera motion instead (video is %+.2f s from the OBS timecode)", syncErr, cs.VideoAt-sync.VideoAt))
+			sync = cs
+		} else {
+			warnings = append(warnings, "resume sync and camera-motion sync both failed, using the OBS timecode (the video is probably about a second behind the telemetry): "+syncErr.Error()+"; "+err.Error())
+		}
 	}
 
 	// 9. Map the window onto the raw recording and trim.

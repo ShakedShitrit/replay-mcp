@@ -58,13 +58,26 @@ One lyric stream runs across all the clips, with the song underneath, so the mon
 Cuts between clips are hard cuts. If you want them on the beat, choose the clip durations so each cut falls on a word start
 (`words.js` has the times).
 
+## Keeping the text readable and in time
+
+- **Where the text goes.** `build-text-montage.mjs` (`look.place: "auto"`, default) looks at each card's time span in the mattes and puts the
+  card at the height (of six) where the cars, ball and effects cover it least; `"center"` keeps everything in the middle. It needs `words.js` and
+  `lyric-cards.js` next to the spec. The goal-explosion effects are big and cover whatever is behind them; that part is the effect.
+- **Nudging the words.** `look.shift` (seconds, default 0) moves every word later (positive) or earlier (negative). The render's audio is exactly in
+  sync with the song (measured), and at the start the transcript's word times agree with the vocal onsets within a few milliseconds, but singing is
+  not transcribed perfectly: if the words feel early or late, change `shift` by 0.1 or 0.2 and re-render. Wrong words are fixed in the words JSON.
+- **Show the goal.** Record each goal with `pre:5, post:3` and trim to `mediaStart = anchor_t - 4`, `duration 5`: the goal lands 4 s in with a second of
+  the explosion after it. `record_clip` now corrects its start sync with the camera's motion when the resume sync fails; before that, such clips
+  were about a second behind the telemetry and were cut a second before the goal.
+
 ## How the words are laid out (`lyric-cards.js`)
 
 - **Grouping.** Neighbouring words share a card when there are at most two, together at most 14 characters, no pause longer than
   0.4 s between them and no sentence punctuation in between. Long words get a card to themselves. A card stays up until the next
   one starts, so the screen is not empty mid-line, but not through a long instrumental gap.
-- **Fonts.** One font per card from a pool of bundled display faces (League Gothic, Archivo Black, Playfair Display, Oswald, Montserrat,
-  Space Mono, Poppins, EB Garamond, Outfit, JetBrains Mono), never the same one twice in a row. A `seed` makes the choice
+- **Fonts.** One font per card from a pool of heavy bundled display faces (League Gothic, Archivo Black, Playfair Display, Oswald, Montserrat,
+  Poppins, Outfit), never the same one twice in a row. The light faces (Space Mono, JetBrains Mono, EB Garamond) are not in the pool: huge, white
+  and over bright scenery they were unreadable. Every card also gets a dark halo behind the letters. A `seed` makes the choice
   repeatable; change it for a different set. Bundled fonts render offline with no setup; using other fonts needs local font files.
 - **Size.** Each card is measured in the page and scaled so the text is 92% of the frame width, up to 80% of its height.
   Short words come out enormous, long ones smaller.

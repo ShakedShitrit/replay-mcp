@@ -10,19 +10,17 @@
 // safe inside a seekable HyperFrames timeline. Build after document.fonts.ready so the fonts
 // are loaded when the text is measured.
 (function () {
-  // Display faces that HyperFrames bundles with its renderer (no network, no @font-face needed).
-  // League Gothic and Archivo Black exist in weight 400 only.
+  // Heavy display faces that HyperFrames bundles with its renderer (no network, no @font-face needed).
+  // League Gothic and Archivo Black exist in weight 400 only. Light faces (Space Mono, JetBrains Mono, EB Garamond)
+  // are left out on purpose: huge, white and over bright scenery they are the cards nobody can read.
   const FONT_POOL = [
     { family: "League Gothic", weight: 400, upper: true },
     { family: "Archivo Black", weight: 400, upper: true },
     { family: "Playfair Display", weight: 900, upper: false },
     { family: "Oswald", weight: 700, upper: true },
     { family: "Montserrat", weight: 900, upper: true },
-    { family: "Space Mono", weight: 700, upper: false },
     { family: "Poppins", weight: 900, upper: false },
-    { family: "EB Garamond", weight: 700, upper: false },
     { family: "Outfit", weight: 900, upper: true },
-    { family: "JetBrains Mono", weight: 700, upper: true },
   ];
 
   // groupWords: join neighbouring words into one card while the card stays short.
@@ -97,11 +95,14 @@
   // build: one absolutely positioned, centred card element per card, all hidden until animate().
   // Each card is measured in the DOM at 100px, so the fit is exact for whatever font renders.
   function build(stage, cards, o) {
-    const opt = Object.assign({ width: 1920, height: 1080, color: "#ffffff", lineHeight: 0.9 }, o);
-    return cards.map((c) => {
+    const opt = Object.assign({ width: 1920, height: 1080, color: "#ffffff", lineHeight: 0.9, halo: true, ys: null }, o);
+    return cards.map((c, ci) => {
       const card = document.createElement("div");
       card.className = "lyric-card";
-      card.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;";
+      // ys[ci] is the card's vertical centre as a fraction of the height (0.5 = middle). The box is shifted by
+      // dy pixels (top/bottom), not transformed, because the pop animation owns the card's transform.
+      const dy = opt.ys && opt.ys[ci] != null ? Math.round((opt.ys[ci] - 0.5) * opt.height) : 0;
+      card.style.cssText = "position:absolute;left:0;right:0;top:" + dy + "px;bottom:" + -dy + "px;display:flex;align-items:center;justify-content:center;opacity:0;";
       const span = document.createElement("span");
       // One span per word, so a card with two words can show the second one when it is sung. All words are
       // laid out from the start (hidden ones keep their space), so the line is measured and centred as a whole.
@@ -114,7 +115,8 @@
       });
       span.style.cssText =
         "font-family:'" + c.font.family + "',sans-serif;font-weight:" + c.font.weight + ";font-size:100px;line-height:" +
-        opt.lineHeight + ";color:" + opt.color + ";white-space:pre;";
+        opt.lineHeight + ";color:" + opt.color + ";white-space:pre;" +
+        (opt.halo ? "text-shadow:0 0 3px rgba(0,0,0,.85),0 0 14px rgba(0,0,0,.6),0 6px 34px rgba(0,0,0,.5);" : "");
       card.appendChild(span);
       stage.appendChild(card);
       span.style.fontSize = fitSize(span.getBoundingClientRect().width, opt, opt).toFixed(1) + "px";

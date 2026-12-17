@@ -1,6 +1,7 @@
 package clip
 
 import (
+	"math"
 	"testing"
 
 	"github.com/ShakedShitrit/replay-mcp/internal/telemetry"
@@ -50,5 +51,40 @@ func TestSafeName(t *testing.T) {
 		if SafeName(s) {
 			t.Errorf("SafeName(%q) = true", s)
 		}
+	}
+}
+
+func TestLagByMotion(t *testing.T) {
+	const fps = 30.0
+	// A camera with a few bursts of motion, seen by the video 0.9 s later.
+	var ct, cv []float64
+	for i := 0; i < 240; i++ {
+		tt := float64(i) / 30
+		ct = append(ct, tt)
+		v := 0.0
+		for _, b := range []float64{1.5, 3.2, 5.0, 6.1} {
+			if tt > b && tt < b+0.5 {
+				v = 100 + 40*math.Sin(tt*7)
+			}
+		}
+		cv = append(cv, v)
+	}
+	vm := make([]float64, 270)
+	for k := range vm {
+		tv := (float64(k)+0.5)/fps - 0.9
+		for i := range ct {
+			if tv >= ct[i] && tv < ct[i]+1.0/30 {
+				vm[k] = cv[i]
+			}
+		}
+	}
+	lag, peak, margin := lagByMotion(vm, fps, ct, cv, -0.6, 2.0)
+	if math.Abs(lag-0.9) > 0.07 || peak < 0.8 || margin < 0.2 {
+		t.Errorf("lag %.2f peak %.2f margin %.2f, want about 0.90 with a clear peak", lag, peak, margin)
+	}
+	// Nothing moving: no trustworthy answer.
+	flat := make([]float64, 270)
+	if _, p, _ := lagByMotion(flat, fps, ct, cv, -0.6, 2.0); p > 0.1 {
+		t.Errorf("flat video gave correlation %.2f", p)
 	}
 }
