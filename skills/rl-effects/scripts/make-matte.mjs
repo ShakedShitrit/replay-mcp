@@ -3,7 +3,9 @@
 //
 //   node make-matte.mjs <green.mp4> <matte.webm> [options]
 //
-//   --color 00FE20      the game's green screen colour (default; sampled from the game)
+//   --color auto       the green screen colour as RRGGBB, or "auto" (default): the most common colour of the
+//                       recording. The game's green is not one fixed value: it was 00FE00 on some maps, 24DA24 and
+//                       11DE11 on others, so a hard-coded colour leaves the scenery in the matte.
 //   --similarity 0.06   how close to the colour counts as background (see below)
 //   --blend 0.03        softness of the edge
 //   --normal <normal.mp4>  take the colours from the normal pass and only the transparency from the green
@@ -20,7 +22,7 @@ import { spawnSync } from "node:child_process";
 
 const args = process.argv.slice(2);
 const pos = [];
-const opt = { color: "00FE20", similarity: "0.06", blend: "0.03", despill: true, ffmpeg: "ffmpeg", preview: null, normal: null };
+const opt = { color: "auto", similarity: "0.06", blend: "0.03", despill: true, ffmpeg: "ffmpeg", preview: null, normal: null };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "--no-despill") opt.despill = false;
@@ -30,11 +32,34 @@ for (let i = 0; i < args.length; i++) {
   } else pos.push(a);
 }
 const [green, out] = pos;
-if (!green || !out || !/^[0-9a-fA-F]{6}$/.test(opt.color) || [opt.similarity, opt.blend].some((v) => !(Number(v) >= 0 && Number(v) <= 1))) {
+if (!green || !out || !(opt.color === "auto" || /^[0-9a-fA-F]{6}$/.test(opt.color)) || [opt.similarity, opt.blend].some((v) => !(Number(v) >= 0 && Number(v) <= 1))) {
   console.error("usage: node make-matte.mjs <green.mp4> <matte.webm> [--color RRGGBB] [--similarity 0-1] [--blend 0-1] [--no-despill] [--preview <normal.mp4> <png> [seconds]]");
   process.exit(2);
 }
 
+// Find the background colour: the most common colour of a small downscaled frame. The green screen is
+// flat, so it fills most of the picture; if no colour does, the recording is not a green pass.
+function detectKeyColor() {
+  const r = spawnSync(opt.ffmpeg, ["-hide_banner", "-loglevel", "error", "-ss", "1", "-i", green, "-frames:v", "1",
+    "-vf", "scale=64:36", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { maxBuffer: 1 << 20 });
+  if (r.error || r.status !== 0 || r.stdout.length < 64 * 36 * 3) {
+    console.error("could not read a frame from " + green + " to find the green screen colour; pass --color RRGGBB");
+    process.exit(1);
+  }
+  const count = new Map();
+  for (let i = 0; i + 2 < r.stdout.length; i += 3) {
+    const k = (r.stdout[i] << 16) | (r.stdout[i + 1] << 8) | r.stdout[i + 2];
+    count.set(k, (count.get(k) ?? 0) + 1);
+  }
+  const [best, n] = [...count.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (n < 0.3 * 64 * 36) {
+    console.error("no colour fills 30% of the frame, so this does not look like a green pass; pass --color RRGGBB");
+    process.exit(1);
+  }
+  return best.toString(16).padStart(6, "0").toUpperCase();
+}
+if (opt.color === "auto") opt.color = detectKeyColor();
+console.log(`key colour #${opt.color}`);
 const keyOnly = `chromakey=0x${opt.color}:${opt.similarity}:${opt.blend}`;
 const key = keyOnly + (opt.despill ? ",despill=type=green" : "");
 

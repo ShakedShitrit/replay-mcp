@@ -30,7 +30,7 @@ node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --normal take1.mp4 
 - **Always pass `--normal <name>.mp4`.** It takes the colours from the normal pass and only the transparency from the green pass. In the
   green pass the cars pick up green light from the environment (a lime car measured 154 green against 112 in the normal pass), and
   removing it afterwards (`despill`, used without `--normal`) shifts paint colours: a lime-yellow car came out orange.
-- The game's green is `#00FE20`, not pure green; the script keys exactly that. `--similarity` and `--blend` widen or
+- **The game's green is not one fixed colour.** Measured: `#00FE00` on three maps, `#24DA24` on Park (night), `#11DE11` on Park, `#00FE20` on a goal-2 test clip. The script finds it itself (the most common colour of the frame) and prints `key colour #RRGGBB`; a hard-coded colour left the whole scene in the matte on two maps. Pass `--color RRGGBB` only if detection complains. `--similarity` and `--blend` widen or
   soften the edge; `--no-despill` keeps the green tint some edges pick up.
 - **Tolerance matters.** Measured on a test clip: at `--similarity 0.10` about 9% of a lime-yellow car's pixels were see-through
   (its paint is close to the key green), at `0.06` both cars were over 99% opaque with about 0.1% of the background leaking, and

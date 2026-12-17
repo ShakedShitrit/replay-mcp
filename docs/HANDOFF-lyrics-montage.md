@@ -20,9 +20,9 @@ Skill: `rl-effects` (recipe in `skills/rl-effects/references/text-behind-car.md`
 |---|---|---|---|---|
 | 1 | flicks | `759DCB7011F1C02A6144F6805A80F8CE` | 4 | **recorded**, both passes: `c1_flicks.mp4`, `c1_flicks_green.mp4`, 6.62 s, `anchor_t` 5.36 |
 | 2 | peak passes | `DD528B774391F538FEC7C3B32BFB5B18` | 3 | **recorded**, both passes: `c2_passes*.mp4`, 5.12 s, `anchor_t` 4.08 |
-| 3 | cinema | `3CDFF124403383DA6F397F92969DC790` | 4 | normal pass `c3_cinema.mp4` recorded; **green pass lost to crash #3**: record it again (`name:"c3_cinema"`, `matte:true`) |
-| 4 | wtf wall skimmer | `3F8B359A49981745EBEA52A4C3A7DEC0` | 3 | not recorded |
-| 5 | clutch | `CFB191D811F1D7BC82D1169ED443298E` | 6 | not recorded |
+| 3 | cinema | `3CDFF124403383DA6F397F92969DC790` | 4 | **recorded** (both passes, re-done 2026-12-17), 5.09 s, `anchor_t` 4.06 |
+| 4 | wtf wall skimmer | `3F8B359A49981745EBEA52A4C3A7DEC0` | 3 | **recorded**, 5.14 s, `anchor_t` 4.10 |
+| 5 | clutch | `CFB191D811F1D7BC82D1169ED443298E` | 6 | **recorded**, 6.85 s, `anchor_t` 5.58 |
 
   Clips are under `C:\Users\shaks\Videos\rl-montage\clips\<replay file name>\`. Record with:
   `replay_open {replay, time: 70}` first (the running MCP server predates the fix that opens the replay for you), then
@@ -65,3 +65,10 @@ replaced by the generator. Copy or key the clips into `clips/` (names like `c1.m
   `bin\replay-mcp.exe` (already rebuilt). To rebuild while it runs, rename the exe first (see memory `dev-workflow-gotchas`).
 - Transcription model medium.en is now cached in `~/.cache/hyperframes/whisper`; no new download is needed.
 - Everything committed up to `403f617` plus this handoff; the generator `build-text-montage.mjs` and the Git Bash/PowerShell note are in the repo.
+
+## Update 2026-12-17
+
+- All five clips are recorded and keyed; mattes and copies of the normal clips are in the project's `clips/` folder (`c1.mp4`, `c1_matte.webm`, ... `c5`), with `cN_check.png` alignment images.
+- **Found while keying: the game's green screen is not one colour** (`#00FE00` on three maps, `#22D922` on Park night, `#10DE10` on Park). `make-matte.mjs` now detects it (`--color auto`, the default); the two clips keyed with a fixed colour had the whole scene in the matte and were re-keyed.
+- `spec.json` written in the project (five 5.0 s clips trimmed around each goal, song from 39.8 s, fade-in 2 s, fade-out 1 s); `index.html` generated; `npx hyperframes check` passes (0 errors; 19 editorial warnings that some word cards are on screen under 0.4 s, expected for this fast song).
+- Draft render: `renders/jocelyn_draft.mp4` (60 fps, `--quality draft`). Remaining: look at it, show the user, get approval and word corrections, then render with `--quality looks`.
