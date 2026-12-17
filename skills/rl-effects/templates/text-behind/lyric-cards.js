@@ -44,9 +44,10 @@
         cur.text = joined;
         cur.count++;
         cur.last = w.end;
+        cur.words.push({ text, start: w.start });
       } else {
         if (cur) cards.push(cur);
-        cur = { text, start: w.start, last: w.end, count: 1 };
+        cur = { text, start: w.start, last: w.end, count: 1, words: [{ text, start: w.start }] };
       }
     }
     if (cur) cards.push(cur);
@@ -57,7 +58,7 @@
       let end = next ? next.start : c.last + opt.tail;
       if (next && end - c.last > opt.tail + 0.4) end = c.last + opt.tail;
       end = Math.max(end, c.start + opt.minHold);
-      return { text: c.text, start: c.start, end };
+      return { text: c.text, start: c.start, end, words: c.words };
     });
   }
 
@@ -102,10 +103,18 @@
       card.className = "lyric-card";
       card.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;";
       const span = document.createElement("span");
-      span.textContent = c.font.upper ? c.text.toUpperCase() : c.text;
+      // One span per word, so a card with two words can show the second one when it is sung. All words are
+      // laid out from the start (hidden ones keep their space), so the line is measured and centred as a whole.
+      (c.words || [{ text: c.text }]).forEach((w, j) => {
+        if (j > 0) span.appendChild(document.createTextNode(" "));
+        const wd = document.createElement("span");
+        wd.className = "w";
+        wd.textContent = c.font.upper ? w.text.toUpperCase() : w.text;
+        span.appendChild(wd);
+      });
       span.style.cssText =
         "font-family:'" + c.font.family + "',sans-serif;font-weight:" + c.font.weight + ";font-size:100px;line-height:" +
-        opt.lineHeight + ";color:" + opt.color + ";white-space:nowrap;";
+        opt.lineHeight + ";color:" + opt.color + ";white-space:pre;";
       card.appendChild(span);
       stage.appendChild(card);
       span.style.fontSize = fitSize(span.getBoundingClientRect().width, opt, opt).toFixed(1) + "px";
@@ -114,9 +123,19 @@
   }
 
   // animate: show each card from its start to its end. style "pop" adds a quick scale-in.
+  // reveal "word" (default): the second word of a card appears when it is sung, not with the first;
+  // "card": all words of a card appear together.
   function animate(tl, cards, els, o) {
-    const opt = Object.assign({ style: "cut", popFrom: 1.12, popTime: 0.12 }, o);
+    const opt = Object.assign({ style: "cut", popFrom: 1.12, popTime: 0.12, reveal: "word" }, o);
     cards.forEach((c, i) => {
+      if (opt.reveal === "word" && c.words && c.words.length > 1) {
+        const spans = els[i].querySelectorAll(".w");
+        c.words.forEach((w, j) => {
+          if (j === 0 || !spans[j]) return;
+          tl.set(spans[j], { opacity: 0 }, 0);
+          tl.set(spans[j], { opacity: 1 }, Math.max(w.start, c.start));
+        });
+      }
       tl.set(els[i], { opacity: 1 }, c.start);
       if (opt.style === "pop") tl.fromTo(els[i], { scale: opt.popFrom }, { scale: 1, duration: opt.popTime, ease: "power2.out" }, c.start);
       tl.set(els[i], { opacity: 0 }, c.end);

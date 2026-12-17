@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -29,7 +30,7 @@ func RegisterCapture(s *mcp.Server, d *Deps) {
 		Name: "record_clip",
 		Description: "Record one moment of a replay to an MP4 plus a telemetry sidecar (.telemetry.json: per-frame camera, ball and car positions with screen-space x/y, touch and anchor events) for editing in HyperFrames. " +
 			"Give the window as start_frame/end_frame, or as a moment like moment_resolve (clock, goal, player, pre, post). " +
-			"speed < 1 records native slow motion. shot applies a camera preset for the clip. Stage cosmetics, camera and replay_fx first. Uses OBS; takes about the clip's length in real time.",
+			"speed < 1 records native slow motion. shot applies a camera preset for the clip; pov puts the camera in a player's own view instead. Stage cosmetics, camera and replay_fx first. Uses OBS; takes about the clip's length in real time.",
 	}, d.recordClip)
 }
 
@@ -90,6 +91,7 @@ type recordArgs struct {
 	Speed       float64 `json:"speed,omitempty" jsonschema:"playback speed while recording; 0.5 or 0.25 = slow motion (default 1)"`
 	KeepHUD     bool    `json:"keep_hud,omitempty" jsonschema:"keep scoreboard, nameplates and replay controls visible"`
 	Name        string  `json:"name,omitempty" jsonschema:"file name (without extension)"`
+	POV         string  `json:"pov,omitempty" jsonschema:"player point of view: scorer (whoever the moment is about), me, or a player name. Alternative to shot; the usual look for text-behind-car clips"`
 	Shot        string  `json:"shot,omitempty" jsonschema:"camera preset for this clip (see shot_preset); default keeps the current camera"`
 	Matte       bool    `json:"matte,omitempty" jsonschema:"also record the same moment with the green screen on (saved as <name>_green) for keying cars and ball out of the scene; needs name"`
 }
@@ -102,6 +104,17 @@ func (d *Deps) recordClip(ctx context.Context, _ *mcp.CallToolRequest, a recordA
 	r, err := d.resolveMoment(idx, momentSpec{a.StartFrame, a.EndFrame, a.AnchorFrame, a.Clock, a.Goal, a.Player, a.Pre, a.Post})
 	if err != nil {
 		return nil, nil, err
+	}
+	if a.POV != "" && a.Shot != "" {
+		return nil, nil, fmt.Errorf("pov and shot are alternatives: pick one")
+	}
+	focus := ""
+	switch strings.ToLower(strings.TrimSpace(a.POV)) {
+	case "":
+	case "scorer":
+		focus = r.Player
+	default:
+		focus = d.player(idx, strings.TrimSpace(a.POV))
 	}
 	if a.Matte && a.Name == "" {
 		return nil, nil, fmt.Errorf("matte needs a name: the green pass is saved as <name>_green")
@@ -131,8 +144,11 @@ func (d *Deps) recordClip(ctx context.Context, _ *mcp.CallToolRequest, a recordA
 	req := clip.Request{
 		ReplayID: idx.ReplayID, ReplayPath: idx.Path, MapName: idx.MapName,
 		StartFrame: r.Start, EndFrame: r.End, AnchorFrame: r.Anchor,
-		Speed: a.Speed, CleanHUD: !a.KeepHUD, Name: a.Name, FX: d.fxSnapshot(),
+		Speed: a.Speed, CleanHUD: !a.KeepHUD, Name: a.Name, FX: d.fxSnapshot(), FocusPlayer: focus,
 		OutDir: filepath.Join(d.Config.Workspace, "clips", dir),
+	}
+	if !a.KeepHUD {
+		req.MuteCvars = []string{"indicator_enabled"} // ReplayBallCam's "BALL CAM" label
 	}
 	res, err := rec.Record(ctx, req)
 	if err != nil {

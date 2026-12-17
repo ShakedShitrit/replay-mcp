@@ -23,8 +23,9 @@ Turns "I want it to look like this" into a recipe that can be recorded and rende
    camera, the passes, the layers, the audio. Name anything that is not possible or not verified (see the
    status column in the recipes). Ask only what you cannot decide yourself: which moment, which song and where in it,
    the aspect ratio, a look reference.
-4. **Record the passes** with replay-mcp (usually `record_clip` with `shot` and `matte: true`). Preview the framing
-   first. Use a camera that is the same on every pass: a `shot` preset, a held camera or a camera track.
+4. **Record the passes** with replay-mcp (usually `record_clip` with `pov:"scorer"` and `matte: true`; the player's own view is the default
+   look for most effects here, with a `shot` preset for some clips as variety). Use a camera that is the same on every pass: the player's view,
+   a `shot` preset, a held camera or a camera track.
 5. **Prepare the layers.** Key green-screen passes into transparent mattes
    ([references/two-pass-matte.md](references/two-pass-matte.md)); get word timings for text
    ([references/text-behind-car.md](references/text-behind-car.md)).

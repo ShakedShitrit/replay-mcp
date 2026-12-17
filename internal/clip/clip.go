@@ -46,6 +46,13 @@ type Request struct {
 	// FX are Replay FX settings (the replay_fx names) applied after the seek, once the reloaded replay is
 	// parked and paused. A reload resets them, and applying them while it loads is what we avoid (BUG-0001).
 	FX map[string]any
+	// MuteCvars are BakkesMod cvars that switch an on-screen overlay on (a plugin's indicator, say) and are set to 0
+	// while recording, then put back. One that does not exist is ignored. The player's view shows the
+	// "BALL CAM" label of the ReplayBallCam plugin (cvar indicator_enabled) that the clean HUD does not hide.
+	MuteCvars []string
+	// FocusPlayer puts the camera in that player's own view (player point of view) after the seek, once the
+	// replay is parked; the camera mode is put back afterwards. Empty keeps the current camera.
+	FocusPlayer string
 	// PrerollFrames are played (and recorded, then trimmed) before StartFrame so cameras settle.
 	PrerollFrames int
 	OutDir        string
@@ -118,6 +125,19 @@ func (r *Recorder) Record(ctx context.Context, req Request) (res *Result, err er
 		}
 	}
 
+	for _, name := range req.MuteCvars {
+		var cv struct {
+			Value string `json:"value"`
+		}
+		if err := r.call(ctx, 5*time.Second, "cvar", map[string]any{"name": name}, &cv); err != nil {
+			continue // not installed
+		}
+		if err := r.call(ctx, 5*time.Second, "cvar", map[string]any{"name": name, "value": "0"}, nil); err == nil {
+			prev := cv.Value
+			defer r.call(context.Background(), 5*time.Second, "cvar", map[string]any{"name": name, "value": prev}, nil)
+		}
+	}
+
 	// 3. Park just before the window, paused, at the recording speed.
 	start := max(0, req.StartFrame-req.PrerollFrames)
 	if err := r.call(ctx, 60*time.Second, "replay.seek", map[string]any{"frame": start, "pause": true}, nil); err != nil {
@@ -133,6 +153,22 @@ func (r *Recorder) Record(ctx context.Context, req Request) (res *Result, err er
 			return nil, fmt.Errorf("replay fx: %w", err)
 		}
 		time.Sleep(300 * time.Millisecond) // let the picture change before recording starts
+	}
+
+	if req.FocusPlayer != "" {
+		var cam struct {
+			Mode string `json:"mode"`
+		}
+		_ = r.call(ctx, 5*time.Second, "camera.get", nil, &cam)
+		if err := r.call(ctx, 10*time.Second, "camera.focus", map[string]any{"player": req.FocusPlayer}, nil); err != nil {
+			return nil, fmt.Errorf("player view of %q: %w", req.FocusPlayer, err)
+		}
+		defer func() {
+			if cam.Mode != "" {
+				_ = r.call(context.Background(), 5*time.Second, "camera.mode", map[string]any{"mode": cam.Mode}, nil)
+			}
+		}()
+		time.Sleep(300 * time.Millisecond) // let the view settle before recording starts
 	}
 
 	// 3b. Freeze the camera while parked. Some Director shots (StadiumSide) keep

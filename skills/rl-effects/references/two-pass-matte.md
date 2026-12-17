@@ -13,9 +13,9 @@ record_clip {replay, goal | clock | start_frame/end_frame, shot:"ball_chase", na
 
 - `matte: true` records the normal pass as `take1.mp4`, then the green pass as `take1_green.mp4` with the same
   window, speed and camera, and puts the green screen setting back as it was. A `name` is required.
-- Camera: use a `shot` preset, a held camera (`camera set`) or a camera track. They are functions of replay time, so both passes
-  show the same picture. A player-view camera (`camera focus`) is also stable while the clip plays, but check it
-  with the alignment image. Do **not** use the Director camera: it picks its own shots.
+- Camera: the player's own view (`pov:"scorer"`, `"me"` or a name), a `shot` preset, a held camera (`camera set`) or a camera track.
+  All of them show the same picture on both passes. Measured for `pov`: same game frame within 8 ms, camera position within 12 uu (median 2), rotation
+  within 0.4 degrees, identical field of view. Do **not** use the Director camera: it picks its own shots.
 - The HUD is hidden on both passes (the default). Cosmetics, map and other Replay FX apply to both, so set them before.
 - To record the passes by hand instead: `replay_fx set green_screen:Green`, record, `replay_fx set green_screen:None`.
   The plugin opens the F-menu itself when it needs to, and re-applies the setting after the replay reloads.

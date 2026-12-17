@@ -15,11 +15,14 @@ camera works too.
 ## Steps
 
 1. **Plan the clip length.** Song segment length = clip duration. Resolve the moment (`moment_resolve`), set `pre`/`post`
-   so they add up, and stage the camera. A `shot` preset such as `ball_chase` keeps the car in view; for a player's-eye
-   view use `camera focus` and check the alignment image.
+   so they add up. **The default camera for this effect is the player's own view**: `record_clip ... pov:"scorer"` (or `"me"`,
+   or a player name). Use a `shot` preset such as `ball_chase` for some clips to vary the montage, not as the default.
+   Both are the same on the normal and the green pass (measured for `pov`: the same game frame lines up within 8 ms, camera position
+   within 12 uu, field of view identical).
 2. **Preview** (`preview_frame`) at the start, the shot and the end: the car should stay in the lower or middle part of the frame
    so the text has room above and around it.
-3. **Record both passes:** `record_clip {..., shot, matte:true, name:"take1"}` gives `take1.mp4` and `take1_green.mp4`.
+3. **Record both passes:** `record_clip {..., pov:"scorer", matte:true, name:"take1"}` (or `shot:"ball_chase"` instead of `pov`) gives
+   `take1.mp4` and `take1_green.mp4`.
 4. **Key** the green pass: `node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --normal take1.mp4 --preview take1.mp4 check.png 2`
    and look at `check.png` (see two-pass-matte.md).
 5. **Word timings.** Cut the song segment, then transcribe it **after asking the user** (it downloads a speech model, from
@@ -42,9 +45,10 @@ camera works too.
 
 One lyric stream runs across all the clips, with the song underneath, so the montage is built from a spec rather than by hand:
 
-1. Record each goal with `record_clip ... shot:"ball_chase", matte:true, name:"c1"` (then `c2`, ...) and key each one with
-   `make-matte.mjs c1_green.mp4 c1_matte.webm --normal c1.mp4`. Use the same camera preset for all of them. For replays that have
-   not been scanned in game, `ball_chase` is the safe preset (it does not depend on exact replay time).
+1. Record each goal with `record_clip ... pov:"scorer", matte:true, name:"c1"` (then `c2`, ...; make a minority of them `shot:"ball_chase"` for
+   variety) and key each one with
+   `make-matte.mjs c1_green.mp4 c1_matte.webm --normal c1.mp4`. Both passes of one clip must use the same camera (`matte:true` does that). Presets other
+   than `ball_chase` depend on exact replay time, which is only known for replays scanned in game; `pov` and `ball_chase` do not.
 2. Write `spec.json` (see the header of `scripts/build-text-montage.mjs`): the clips in order with their durations, the song with
    `start` (the song second at the first frame; begin a little before the first lyric you want) and `fadeIn` / `fadeOut`
    seconds, and the look. The fade is a volume automation lane on the `<audio>`, so it works in preview and render.
@@ -64,6 +68,7 @@ Cuts between clips are hard cuts. If you want them on the beat, choose the clip 
   repeatable; change it for a different set. Bundled fonts render offline with no setup; using other fonts needs local font files.
 - **Size.** Each card is measured in the page and scaled so the text is 92% of the frame width, up to 80% of its height.
   Short words come out enormous, long ones smaller.
+- **One word at a time.** A card with two words shows the second word when it is sung (`reveal: "word"`, the default), not together with the first; the whole line is laid out from the start, so the first word sits where it will end up. `reveal: "card"` shows both at once.
 - **Motion.** `cut` (hard on/off) or `pop` (a quick scale-in). Anything fancier (a shake on the beat, a colour flash) is a
   GSAP tween on the card elements; keep it seekable (no clocks, no random) and follow `/hyperframes-animation`.
 
