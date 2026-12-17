@@ -60,6 +60,7 @@ func (d *Deps) previewFrame(ctx context.Context, _ *mcp.CallToolRequest, a previ
 		if _, err := d.call(ctx, 60*time.Second, "replay.seek", map[string]any{"frame": *a.Frame, "pause": true}); err != nil {
 			return nil, nil, err
 		}
+		d.reapplyFX(ctx)
 		time.Sleep(150 * time.Millisecond) // let a frame render after the seek
 	}
 	png, err := d.OBS.Screenshot(a.Width)
@@ -130,7 +131,7 @@ func (d *Deps) recordClip(ctx context.Context, _ *mcp.CallToolRequest, a recordA
 	req := clip.Request{
 		ReplayID: idx.ReplayID, ReplayPath: idx.Path, MapName: idx.MapName,
 		StartFrame: r.Start, EndFrame: r.End, AnchorFrame: r.Anchor,
-		Speed: a.Speed, CleanHUD: !a.KeepHUD, Name: a.Name,
+		Speed: a.Speed, CleanHUD: !a.KeepHUD, Name: a.Name, FX: d.fxSnapshot(),
 		OutDir: filepath.Join(d.Config.Workspace, "clips", dir),
 	}
 	res, err := rec.Record(ctx, req)
@@ -169,10 +170,14 @@ func (d *Deps) recordGreenPass(ctx context.Context, rec *clip.Recorder, req clip
 	if prev == "" {
 		prev = "None"
 	}
-	if _, err := d.call(ctx, 15*time.Second, "fx.set", map[string]any{"green_screen": "Green"}); err != nil {
-		return nil, fmt.Errorf("green screen: %w", err)
-	}
+	// The green screen is applied inside Record, after its seek, once the replay is parked; and put back after.
 	defer d.call(context.Background(), 15*time.Second, "fx.set", map[string]any{"green_screen": prev})
+	fxs := map[string]any{}
+	for k, v := range req.FX {
+		fxs[k] = v
+	}
+	fxs["green_screen"] = "Green"
+	req.FX = fxs
 	req.Name += "_green"
 	return rec.Record(ctx, req)
 }

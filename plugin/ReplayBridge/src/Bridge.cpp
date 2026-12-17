@@ -121,6 +121,7 @@ void Bridge::Reopen(int frame) const
     if (last_file.empty())
         throw RpcError(rpc::kNotInReplay, "no replay file known (use replay.open first)");
     const float start = std::max(0, frame) / last_fps;
+    Trail(std::format("reload #{} begin: frame {} map_override '{}'", ++reload_count, frame, map_override));
     if (map_override.empty())
     {
         gw->PlayReplayFromTime(Utf8ToWide(last_file), start);
@@ -145,8 +146,31 @@ void Bridge::Log(const std::string& msg) const
     cv->log("[ReplayBridge] " + msg);
 }
 
+void Bridge::Trail(const std::string& msg) const
+{
+    try
+    {
+        const auto dir = gw->GetDataFolder() / "replaybridge";
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        std::ofstream out(dir / "trail.log", std::ios::app);
+        const auto now = std::chrono::system_clock::now();
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000;
+        const auto t = std::chrono::system_clock::to_time_t(now);
+        std::tm tm{};
+        localtime_s(&tm, &t);
+        out << std::format("[{:02}:{:02}:{:02}.{:03}] {}\n", tm.tm_hour, tm.tm_min, tm.tm_sec, ms, msg);
+    }
+    catch (...)
+    {
+    }
+}
+
 void Bridge::ApplyCameraHold()
 {
+    // Not while a replay is loading: the camera objects are being rebuilt (BUG-0001 H4).
+    if ((camera_track.active || camera_hold.active) && !ReplayReady(""))
+        return;
     if (camera_track.active)
     {
         ApplyCameraTrack();

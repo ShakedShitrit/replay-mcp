@@ -79,6 +79,10 @@ struct Bridge
 
     void Emit(const std::string& event, json data) const;
     void Log(const std::string& msg) const;
+    // Trail appends a timestamped line to <bakkesmod data>/replaybridge/trail.log and closes the file again,
+    // so it survives a crash: after one, the last line says what the plugin was doing (BUG-0001).
+    void Trail(const std::string& msg) const;
+    mutable int reload_count = 0; // replay (re)loads started by the plugin
     void ApplyCameraHold();
     void ApplyCameraTrack();
     // ReleaseCamera drops the hold and undoes the FOV lock a held fov leaves behind.

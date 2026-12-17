@@ -43,6 +43,9 @@ type Request struct {
 	Speed float64
 	// CleanHUD hides the replay HUD, scoreboard and nameplates while recording.
 	CleanHUD bool
+	// FX are Replay FX settings (the replay_fx names) applied after the seek, once the reloaded replay is
+	// parked and paused. A reload resets them, and applying them while it loads is what we avoid (BUG-0001).
+	FX map[string]any
 	// PrerollFrames are played (and recorded, then trimmed) before StartFrame so cameras settle.
 	PrerollFrames int
 	OutDir        string
@@ -124,6 +127,13 @@ func (r *Recorder) Record(ctx context.Context, req Request) (res *Result, err er
 		return nil, fmt.Errorf("speed: %w", err)
 	}
 	defer r.call(context.Background(), 5*time.Second, "replay.speed", map[string]any{"speed": 1}, nil)
+
+	if len(req.FX) > 0 {
+		if err := r.call(ctx, 15*time.Second, "fx.set", req.FX, nil); err != nil {
+			return nil, fmt.Errorf("replay fx: %w", err)
+		}
+		time.Sleep(300 * time.Millisecond) // let the picture change before recording starts
+	}
 
 	// 3b. Freeze the camera while parked. Some Director shots (StadiumSide) keep
 	// panning in real time while paused, which leaves no still frames for the

@@ -93,6 +93,7 @@ void RegisterReplayHandlers(Bridge& b)
 
             const auto previous = CurrentReplayId(b);
             b.camera_hold = {};
+            b.Trail(std::format("reload #{} begin: replay.open at {:.2f}s", ++b.reload_count, time));
             b.gw->PlayReplayFromTime(Utf8ToWide(path), time);
 
             // Wait until the new replay is playing and its HUD is up, then settle briefly.

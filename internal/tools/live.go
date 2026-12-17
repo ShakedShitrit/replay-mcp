@@ -115,7 +115,11 @@ func (d *Deps) replayOpen(ctx context.Context, _ *mcp.CallToolRequest, a replayO
 	if err != nil {
 		return nil, nil, err
 	}
-	return rawResult(d.openReplay(ctx, idx, a.Time))
+	res, err := d.openReplay(ctx, idx, a.Time)
+	if err == nil {
+		d.reapplyFX(ctx)
+	}
+	return rawResult(res, err)
 }
 
 // openReplay opens idx at replay time t. The game's start time is counted in
@@ -193,7 +197,11 @@ func (d *Deps) replayControl(ctx context.Context, _ *mcp.CallToolRequest, a repl
 		default:
 			return nil, nil, fmt.Errorf("seek needs time or frame")
 		}
-		return rawResult(d.call(ctx, 20*time.Second, "replay.seek", p))
+		res, err := d.call(ctx, 20*time.Second, "replay.seek", p)
+		if err == nil {
+			d.reapplyFX(ctx)
+		}
+		return rawResult(res, err)
 	case "wait_until":
 		if a.Time == nil {
 			return nil, nil, fmt.Errorf("wait_until needs time")

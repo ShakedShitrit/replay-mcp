@@ -49,7 +49,7 @@ func RegisterLook(s *mcp.Server, d *Deps) {
 		Name: "replay_fx",
 		Description: "The replay's built-in Replay FX (the F menu). action: get | set | reset. set takes any of: focus_distance (0-1), focus_blur (2-32), focus_strength (0-1), " +
 			"green_screen (None, Red, Green, Blue, Black, White), filter (None, Sepia, Grayscale, SceneDepth, Glowy, Sobel, Comic_Book, Sobel_Striker, Toon, Chromatic, Night_Vision, SubPar, Outlines), " +
-			"filter_intensity (0-1), vignette (0-1). These are the player's saved preferences: reset when done. The plugin re-applies what you set after the replay reloads (seek, open, map change), so FX stay on for record_clip.",
+			"filter_intensity (0-1), vignette (0-1). These are the player's saved preferences: reset when done. A replay reload resets them: the server re-applies what you set after replay_open, replay_control seek and preview_frame with a frame, and record_clip applies them after its own seek. A map change does not re-apply them.",
 	}, d.replayFX)
 }
 
@@ -222,6 +222,7 @@ func (d *Deps) replayFX(ctx context.Context, _ *mcp.CallToolRequest, a fxArgs) (
 	case "get":
 		return rawResult(d.call(ctx, t, "fx.get", nil))
 	case "reset":
+		d.fxForget()
 		return rawResult(d.call(ctx, t, "fx.reset", nil))
 	case "set":
 		p := map[string]any{}
@@ -239,9 +240,53 @@ func (d *Deps) replayFX(ctx context.Context, _ *mcp.CallToolRequest, a fxArgs) (
 		if len(p) == 0 {
 			return nil, nil, fmt.Errorf("set needs at least one control")
 		}
-		return rawResult(d.call(ctx, t, "fx.set", p))
+		res, err := d.call(ctx, t, "fx.set", p)
+		if err == nil {
+			d.fxRemember(p)
+		}
+		return rawResult(res, err)
 	default:
 		return nil, nil, fmt.Errorf("unknown action %q", a.Action)
+	}
+}
+
+// fxRemember keeps the FX the caller set. A replay reload resets them, so seeks and opens apply them again afterwards.
+func (d *Deps) fxRemember(p map[string]any) {
+	d.fxMu.Lock()
+	defer d.fxMu.Unlock()
+	if d.fx == nil {
+		d.fx = map[string]any{}
+	}
+	for k, v := range p {
+		d.fx[k] = v
+	}
+}
+
+func (d *Deps) fxForget() {
+	d.fxMu.Lock()
+	defer d.fxMu.Unlock()
+	d.fx = nil
+}
+
+// fxSnapshot returns a copy of the remembered FX (nil when there are none).
+func (d *Deps) fxSnapshot() map[string]any {
+	d.fxMu.Lock()
+	defer d.fxMu.Unlock()
+	if len(d.fx) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(d.fx))
+	for k, v := range d.fx {
+		out[k] = v
+	}
+	return out
+}
+
+// reapplyFX puts the remembered FX back after a reload has finished. It runs from the tools, after the seek has
+// returned and the replay is parked: never from inside the plugin's load (BUG-0001).
+func (d *Deps) reapplyFX(ctx context.Context) {
+	if snap := d.fxSnapshot(); snap != nil {
+		_, _ = d.call(ctx, 15*time.Second, "fx.set", snap)
 	}
 }
 

@@ -1,7 +1,7 @@
 # BUG-0001: Rocket League crashes during replay reloads
 
-Status: **open, not fixed.** Opened 2026-12-10. Three crashes in 50 minutes while recording clips. Next step: the A/B test in
-"Plan", step 2. Nothing below has been confirmed as the cause.
+Status: **open; mitigation built, not yet tested in the game.** Opened 2026-12-10. Three crashes in 50 minutes while recording clips.
+Nothing below has been confirmed as the cause. Next step: reload the plugin, run the workload in "Plan" step 2 and record the result in the work log.
 
 ## Symptom
 
@@ -81,3 +81,10 @@ Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000; StartTime=(Get-D
 - 2026-12-10 21:06 crash #1; analysed event log + game log (nvwgf2umx.dll, ends at replay package load). Noted as "driver, cause unknown".
 - 2026-12-10 21:49 crash #2; parsed the minidump by hand (script now in repo). Null read in the driver, no BakkesMod/OBS frames on the stack.
 - 2026-12-10 21:53 crash #3; faulting module unknown (heap address), no dump. Noticed all three crashes follow the 20:40 plugin build (KeepFx/OpenFxMenu). Wrote this report and the plan; no code changed for the bug yet.
+- 2026-12-17 **Plan step 1 and variants B+C implemented** (commit after 84692e9). Not yet run in the game.
+  - Plugin: `KeepFx` (automatic FX re-apply after a reload) is now **off by default**; the cvar `replaybridge_fx_keep` (F6, user only) turns the old behaviour back on for the A side of the A/B test.
+  - Plugin: `ApplyCameraHold` (hold and track) does nothing until `ReplayReady("")` is true, so no camera calls happen while a replay is loading.
+  - Plugin: `Bridge::Trail` appends timestamped lines to `<bakkesmod>/data/replaybridge/trail.log` (open, write, close per line, so a crash cannot lose it): `reload #N begin ...` for every plugin-started reload, `KeepFx apply`, `OpenReplayFXMenu`. After the next crash read the last lines of that file first.
+  - Server: remembers the FX set through `replay_fx` and re-applies them **after** `replay_open`, `replay_control seek` and `preview_frame frame=` have returned; `record_clip` passes them to the recorder, which applies them after its own seek once the replay is parked. The matte's green pass uses the same path (`clip.Request.FX`), so the green screen is applied at the stable moment and restored afterwards.
+  - Go tests pass; plugin builds; DLL staged at `%APPDATA%akkesmodakkesmod\plugins\ReplayBridge.dll` (the running game still has the old one in memory until `plugin unload replaybridge` + `plugin load replaybridge`).
+  - To run next: variant B+C = this build with the cvar at its default 0. Workload = the remaining montage recordings (clip 3 green pass, clips 4 and 5 with `matte:true`), then 12 more `record_clip matte:true` of goal 2 of the test replay. Note crashes, `trail.log`, and the number of reloads survived below. A build that survives 20+ reloads is encouraging, not proof.

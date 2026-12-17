@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -22,6 +23,9 @@ type Deps struct {
 	Loader *replayfile.Loader
 	Bridge *bridge.Client
 	OBS    *obs.Client
+
+	fxMu sync.Mutex
+	fx   map[string]any // Replay FX the caller set; re-applied after reloads, see reapplyFX
 }
 
 // RegisterOffline adds the tools that work from .replay files alone, without the game running.

@@ -157,6 +157,7 @@ bool OpenFxMenu(Bridge& b)
         return false;
     try
     {
+        b.Trail("OpenReplayFXMenu");
         rf.Call(hud, fn, json::object());
         return true;
     }
@@ -218,6 +219,10 @@ void Apply(Bridge& b, const Setting& s, const json& value, bool validate = true)
 
 void KeepFx(Bridge& b)
 {
+    // Experimental and off by default (BUG-0001 H1): the replay server re-applies FX itself after a reload
+    // has finished. Set `replaybridge_fx_keep 1` in the F6 console to bring the automatic version back.
+    if (auto c = b.cv->getCvar("replaybridge_fx_keep"); !c || !c.getBoolValue())
+        return;
     if (!b.fx_state.is_object() || b.fx_state.empty() || !b.gw->IsInReplay())
         return;
     const auto hud = HudAddress(b);
@@ -232,6 +237,7 @@ void KeepFx(Bridge& b)
     }
     try
     {
+        b.Trail("KeepFx apply");
         auto settings = LoadSettings(b);
         for (const auto& c : kControls)
         {
@@ -256,6 +262,7 @@ void KeepFx(Bridge& b)
 
 void RegisterFxHandlers(Bridge& b)
 {
+    b.cv->registerCvar("replaybridge_fx_keep", "0", "Re-apply Replay FX automatically after a replay reload (experimental)", false, true, 0, true, 1, false);
     b.rpc.Register("fx.get", "Replay FX state: focus_distance, focus_blur, focus_strength, green_screen, filter, filter_intensity, vignette",
                    [&b](const json&, const Responder& r) { r.Ok(Describe(LoadSettings(b))); });
 
