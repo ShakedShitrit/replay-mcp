@@ -103,7 +103,8 @@ function placeCards(dir) {
   const spans = clips.map((c) => { const o = { start: t0, end: t0 + c.duration, media: c.mediaStart ?? 0 }; t0 += c.duration; return o; });
   const candidates = [0.28, 0.36, 0.44, 0.5, 0.58, 0.66];
   const half = 0.16; // text band: about a third of the height
-  return cards.map((card) => {
+  const stats = [];
+  const placed = cards.map((card) => {
     const cover = candidates.map(() => 0);
     let samples = 0;
     for (let t = card.start; t < Math.min(card.end, t0); t += 1 / FPSA) {
@@ -127,6 +128,7 @@ function placeCards(dir) {
       samples++;
     }
     if (!samples) return 0.5;
+    stats.push({ card, centre: cover[3] / samples, cover: cover.map((c) => c / samples) });
     // Least covered height; a small pull toward 0.44 keeps text from wandering for no reason.
     let best = 3;
     let bestScore = Infinity;
@@ -134,8 +136,16 @@ function placeCards(dir) {
       const score = cover[k] / samples + 0.04 * Math.abs(y - 0.44);
       if (score < bestScore) { bestScore = score; best = k; }
     });
+    stats[stats.length - 1].chosen = cover[best] / samples;
     return candidates[best];
   });
+  if (stats.length) {
+    const avg = (f) => stats.reduce((a, x) => a + f(x), 0) / stats.length;
+    console.log(`text covered by the cars/ball/effects: ${(avg((x) => x.centre) * 100).toFixed(0)}% of the band with every card in the middle, ${(avg((x) => x.chosen) * 100).toFixed(0)}% with the chosen heights; cards over 40% covered: ${stats.filter((x) => x.centre > 0.4).length} -> ${stats.filter((x) => x.chosen > 0.4).length} of ${stats.length}`);
+    const worst = stats.filter((x) => x.chosen > 0.3).sort((a, b) => b.chosen - a.chosen).slice(0, 5);
+    if (worst.length) console.log("still most covered (card start s): " + worst.map((x) => `${x.card.start.toFixed(1)} (${(x.chosen * 100).toFixed(0)}%)`).join(", "));
+  }
+  return placed;
 }
 let ys = null;
 if (look.place === "auto") {

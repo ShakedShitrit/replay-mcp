@@ -28,9 +28,11 @@
   //   maxChars   most characters on a card (default 14); a long word gets a card to itself
   //   maxGap     a pause longer than this (seconds) always starts a new card (default 0.4)
   //   minHold    shortest time a card stays up (default 0.2)
+  //   minShow    a card that would be on screen shorter than this (default 0.45 s) takes the next fast words too,
+  //              up to 3 words and maxChars + 8 characters, so quick passages show a short phrase, not a flicker
   //   tail       how long the last card stays after its last word (default 0.5)
   function groupWords(words, o) {
-    const opt = Object.assign({ maxWords: 2, maxChars: 14, maxGap: 0.4, minHold: 0.2, tail: 0.5 }, o);
+    const opt = Object.assign({ maxWords: 2, maxChars: 14, maxGap: 0.4, minHold: 0.2, minShow: 0.45, tail: 0.5 }, o);
     const cards = [];
     let cur = null;
     for (const w of words) {
@@ -38,7 +40,9 @@
       if (!text) continue;
       const joined = cur ? cur.text + " " + text : text;
       const endsPhrase = cur && /[.,!?;:]$/.test(cur.text);
-      if (cur && cur.count < opt.maxWords && joined.length <= opt.maxChars && w.start - cur.last <= opt.maxGap && !endsPhrase) {
+      const fits = cur && cur.count < opt.maxWords && joined.length <= opt.maxChars;
+      const tooBrief = cur && w.start - cur.start < opt.minShow && cur.count < 3 && joined.length <= opt.maxChars + 8;
+      if (cur && (fits || tooBrief) && w.start - cur.last <= opt.maxGap && !endsPhrase) {
         cur.text = joined;
         cur.count++;
         cur.last = w.end;

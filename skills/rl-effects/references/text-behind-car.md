@@ -66,6 +66,14 @@ Cuts between clips are hard cuts. If you want them on the beat, choose the clip 
 - **Nudging the words.** `look.shift` (seconds, default 0) moves every word later (positive) or earlier (negative). The render's audio is exactly in
   sync with the song (measured), and at the start the transcript's word times agree with the vocal onsets within a few milliseconds, but singing is
   not transcribed perfectly: if the words feel early or late, change `shift` by 0.1 or 0.2 and re-render. Wrong words are fixed in the words JSON.
+- **Fast words join a card.** A card that would be on screen under `minShow` (0.45 s) takes the next quick words too (up to 3 words and `maxChars + 8`
+  characters), revealed one by one, so fast passages show a short phrase instead of a flicker. On a 25 s excerpt of a fast song this took cards under
+  0.4 s from 24 to 6. HyperFrames' craft check still warns about some three-word cards (it wants about a second); at the singer's pace that is not possible.
+- **Check the word times before you build.** Whisper cannot place every word when singing is mixed with instruments, and then it spreads words
+  **evenly** (a run of four or more words about 0.49 s apart is the sign). Those times are estimates and visibly miss the music. Plot the vocal-band
+  energy (300-3400 Hz) against the word starts, and for such a stretch move each word to the nearest strong vocal onset within about 0.3 s, keeping the
+  order (a small dynamic-programming snap; the first line of the Jocelyn Flores montage moved by 60-190 ms this way). Words elsewhere were already
+  within a few milliseconds of the onsets and should be left alone.
 - **Show the goal.** Record each goal with `pre:5, post:3` and trim to `mediaStart = anchor_t - 4`, `duration 5`: the goal lands 4 s in with a second of
   the explosion after it. `record_clip` now corrects its start sync with the camera's motion when the resume sync fails; before that, such clips
   were about a second behind the telemetry and were cut a second before the goal.
