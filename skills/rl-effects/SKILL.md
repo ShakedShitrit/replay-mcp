@@ -37,6 +37,8 @@ Turns "I want it to look like this" into a recipe that can be recorded and rende
 - **The user owns the song, the lyrics and the example.** Take the technique from an example video, never its footage,
   audio or text. Do not write song lyrics from memory: the user supplies the audio, and the timed words come from
   transcribing it (`npx hyperframes transcribe`, which downloads a speech model: ask first) or from lyrics the user pastes.
+- **Layer order for text behind the car, always:** the normal clip at the bottom, the words above it, and the green-pass clip with the green keyed out on top of the words; the
+  two clips timed to the frame (`measure-lag.mjs`). Do not cut the cars out of the matte, mask it or hide parts of it unless the user asks.
 - **One camera for every pass.** A green-screen pass only lines up with the normal pass when the camera does the same
   thing in both. Presets, held cameras and camera tracks do. The Director camera cuts on its own and can differ between
   runs, so do not use it for a matte.

@@ -1,10 +1,14 @@
-// How far the green pass is behind the normal pass, measured from the pictures themselves.
+// How far the green pass is behind the normal pass, measured to the frame from the pictures themselves.
 //
 //   node measure-lag.mjs <normal.mp4> <green.mp4>
 //
-// Both passes use the same camera, so how much the frame changes from one frame to the next has the same shape in both. This finds
-// the shift that lines them up and prints it in seconds: put it in the spec as "matteShift" (the matte starts that much later in its
-// file than the normal clip does). Positive: the green pass shows each event later than the normal pass. Needs ffmpeg.
+// Everything in the green pass that is not the green key colour (the cars, the ball, boost, explosions) is rendered by the game exactly as in
+// the normal pass, so those pixels must be identical in both when the two are lined up. This tries every shift of up to half a second and
+// prints the one where they match best, in seconds: put it in the spec as the clip's "matteShift" (the matte starts that much later in its file
+// than the normal clip does). Positive: the green pass shows each event later than the normal pass. Needs ffmpeg.
+//
+// The output also has "error" (mean colour difference at the best shift), "atZero" (the same with no shift) and "margin" (how much worse the
+// next best shift is); a margin near 0 means the match is not clear, look at both clips together before trusting it.
 import { spawnSync } from "node:child_process";
 
 const [normal, green] = process.argv.slice(2);
@@ -13,43 +17,42 @@ if (!normal || !green) {
   process.exit(2);
 }
 const FPS = 60;
-const W = 96;
-const H = 54;
-function motion(file) {
-  const r = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-i", file, "-vf", `fps=${FPS},scale=${W}:${H},format=gray`, "-f", "rawvideo", "-"], { maxBuffer: 1 << 30 });
+const W = 240;
+const H = 135;
+const N = W * H;
+function frames(file) {
+  const r = spawnSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-i", file, "-vf", `fps=${FPS},scale=${W}:${H}`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], { maxBuffer: 1 << 30 });
   if (r.status !== 0) throw new Error(`ffmpeg failed on ${file}`);
-  const n = Math.floor(r.stdout.length / (W * H));
-  const d = new Float64Array(n - 1);
-  for (let f = 1; f < n; f++) {
-    let s = 0;
-    for (let i = 0; i < W * H; i++) s += Math.abs(r.stdout[f * W * H + i] - r.stdout[(f - 1) * W * H + i]);
-    d[f - 1] = s / (W * H);
-  }
-  return d;
+  return { data: r.stdout, n: Math.floor(r.stdout.length / (N * 3)) };
 }
-function corr(a, b, k) {
-  // compares a[i] with b[i + k]
-  const lo = Math.max(0, -k);
-  const hi = Math.min(a.length, b.length - k);
-  const n = hi - lo;
-  if (n < FPS * 2) return -1;
-  let ma = 0;
-  let mb = 0;
-  for (let i = lo; i < hi; i++) { ma += a[i]; mb += b[i + k]; }
-  ma /= n; mb /= n;
-  let sab = 0, saa = 0, sbb = 0;
-  for (let i = lo; i < hi; i++) {
-    const x = a[i] - ma, y = b[i + k] - mb;
-    sab += x * y; saa += x * x; sbb += y * y;
+const a = frames(normal);
+const g = frames(green);
+const n = Math.min(a.n, g.n);
+// Pixels that are the key colour in a green frame (strongly green) are left out of the comparison.
+const isKey = (d, o) => d[o + 1] > d[o] + 60 && d[o + 1] > d[o + 2] + 60;
+function error(k) {
+  // compares normal frame i with green frame i + k, on every second frame to keep it quick
+  let sum = 0;
+  let count = 0;
+  for (let i = Math.max(0, -k); i < Math.min(n, n - k); i += 2) {
+    const ao = i * N * 3;
+    const go = (i + k) * N * 3;
+    for (let p = 0; p < N; p++) {
+      const o = go + p * 3;
+      if (isKey(g.data, o)) continue;
+      const q = ao + p * 3;
+      sum += Math.abs(a.data[q] - g.data[o]) + Math.abs(a.data[q + 1] - g.data[o + 1]) + Math.abs(a.data[q + 2] - g.data[o + 2]);
+      count++;
+    }
   }
-  return saa && sbb ? sab / Math.sqrt(saa * sbb) : -1;
+  return count > 2000 ? sum / count : Infinity;
 }
-const a = motion(normal);
-const b = motion(green);
-let best = 0, bestC = -2, second = -2;
-const scores = [];
-for (let k = -FPS; k <= FPS; k++) scores.push([k, corr(a, b, k)]);
-for (const [k, c] of scores) if (c > bestC) { bestC = c; best = k; }
-for (const [k, c] of scores) if (Math.abs(k - best) > 3 && c > second) second = c;
-console.log(JSON.stringify({ lag: Math.round((best / FPS) * 1000) / 1000, corr: Math.round(bestC * 100) / 100, margin: Math.round((bestC - second) * 100) / 100 }));
-if (bestC < 0.3 || bestC - second < 0.05) console.error("warning: weak match, check the lag by looking at the two clips at the same time");
+const results = [];
+for (let k = -FPS / 2; k <= FPS / 2; k++) results.push([k, error(k)]);
+const sorted = [...results].sort((x, y) => x[1] - y[1]);
+const [best, bestErr] = sorted[0];
+const next = sorted.find(([k]) => Math.abs(k - best) > 1) ?? [0, Infinity];
+const atZero = results.find(([k]) => k === 0)[1];
+const r1 = (x) => Math.round(x * 10) / 10;
+console.log(JSON.stringify({ lag: Math.round((best / FPS) * 1000) / 1000, error: r1(bestErr), atZero: r1(atZero), margin: r1(next[1] - bestErr) }));
+if (!(next[1] - bestErr > 3)) console.error("warning: the match is not clear, check the two clips together before using this lag");

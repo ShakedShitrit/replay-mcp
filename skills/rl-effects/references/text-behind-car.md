@@ -1,5 +1,14 @@
 # Text behind the car (lyrics)
 
+**The layering is always exactly this, bottom to top, all timed frame-exact to each other:**
+
+1. the **normal clip** (no effects, the plain recording) as the background,
+2. the **words**,
+3. the **green-pass clip with the green keyed out** (the whole keyed clip: cars, ball, boost trails, explosions, everything that is not green) on top of the words.
+
+Nothing is cut out of the keyed clip, nothing is masked and nothing is switched on and off by position. The two recordings must be the same game moment
+at the same time, so measure and apply `matteShift` for every clip (see "Two passes must line up").
+
 The effect: a song plays, the words appear one (or two) at a time in huge type, each in a different font, scaled to fill
 the screen, and the cars and ball stay **in front** of the words. Usually shot from a player's point of view; a chase
 camera works too.
@@ -75,15 +84,15 @@ Cuts between clips are hard cuts. If you want them on the beat, choose the clip 
   energy (300-3400 Hz) against the word starts, and for such a stretch move each word to the nearest strong vocal onset within about 0.3 s, keeping the
   order (a small dynamic-programming snap; the first line of the Jocelyn Flores montage moved by 60-190 ms this way). Words elsewhere were already
   within a few milliseconds of the onsets and should be left alone.
-- **The goal explosion swallows the words.** In player view the goal explosion fills the screen for a moment. It is not green, so it is in the matte,
-  which is above the text: the words showed only through gaps ("holes") in it. `build-text-montage.mjs` therefore switches the matte layer off
-  while the matte covers more than `look.hideMatteAbove` (default 0.25) of the frame. It does not drop the whole matte: it keeps it inside a circle around the
-  ball and each car (their screen positions come from the clip's telemetry, `clips[].telemetry`), so the explosion goes under the words and the cars and ball stay in
-  front of them. An earlier version switched the whole matte off for those moments and the words then covered the cars and the ball. Without telemetry it falls back to that.
+- **Goal explosions.** In player view the goal explosion fills the screen for a moment. It is not green, so it is in the matte, in front of the words: that is
+  the plain layering doing its job, and the words are partly hidden for that moment. If that is not wanted, `look.hideMatteAbove` (default 0 = off; 0.25 is
+  a sensible value) switches the matte layer off while it covers more than that share of the frame, and then the cars and ball are behind the words too. Do not
+  try to keep only the cars and the ball in front (masks from the telemetry were tried: the telemetry is only accurate to about 0.1-0.2 s, so fast balls and cars were cut away).
   The generator also computes `mediaStart` for you from the telemetry (`anchor_t + lag - lead`, `lag` per clip, `lead` default 4); give `mediaStart` yourself for any other cut.
 - **Two passes must line up.** Each pass has its own start sync, and the green pass can fall back to a worse one than the normal pass (0.3 s apart was seen);
-  then the matte is shifted against the picture. Run `node scripts/measure-lag.mjs <name>.mp4 <name>_green.mp4` (it compares how the pictures change from
-  frame to frame) and put the result in the clip's `matteShift` in the spec. Near 0 means nothing to do; a weak-match warning means check by eye.
+  then the matte is shifted against the picture. Run `node scripts/measure-lag.mjs <name>.mp4 <name>_green.mp4` for **every clip pair** (it compares the non-green pixels of the green pass with the normal pass,
+  which must be identical, so it is exact to a frame; a one-frame offset, 17 ms, showed up on one clip) and put the result in the clip's `matteShift` in the spec, also when it is tiny.
+  A margin near 0 or a warning means the match is not clear: check by eye.
 - **Show the goal (the default, not a rule).** Record each goal with `pre:5, post:3` and trim to `mediaStart = anchor_t + lag - 4`, `duration 5`: the goal lands 4 s in with a second of
   the explosion after it. `record_clip` now corrects its start sync with the camera's motion when the resume sync fails; before that, such clips
   were about a second behind the telemetry and were cut a second before the goal.

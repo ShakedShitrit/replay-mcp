@@ -12,11 +12,11 @@
 // }
 // look.shift (seconds, default 0) moves every word later (positive) or earlier (negative); look.place "auto" (default) puts each
 // card at the height where the cars and ball cover it least, from the mattes; "center" keeps every card in the middle.
-// look.hideMatteAbove (default 0.25, 0 = never): while the matte covers more than this share of the frame (the goal explosion fills
-// the screen in player view and would swallow the words), the matte is cut down to circles around the cars and the ball (from the
-// telemetry; without it the whole matte is switched off) so the words stay readable on top and the cars and ball stay in front.
+// look.hideMatteAbove (default 0 = never; 0.25 is a sensible value if you want it): while the matte covers more than this share of
+// the frame (a goal explosion can fill the screen in player view and swallow the words) the matte layer is switched off for that stretch.
+// Off by default: the layering is always the normal clip at the bottom, then the words, then the whole keyed green-pass clip on top.
 // clips[].telemetry (path to the clip's .telemetry.json, optional) and clips[].lag (seconds the video shows events later than the
-// telemetry, from the sync probe; default 0) give two things: mediaStart when you leave it out, as anchor_t + lag - lead (lead,
+// telemetry, from the sync probe; default 0) give mediaStart when you leave it out, as anchor_t + lag - lead (lead,
 // default 4 s: the goal lands 4 s into the clip with the rest of the clip after it; set clips[].lead or mediaStart for another
 // cut), and the positions of the cars and ball, which keep the matte on while an explosion hides the rest of it.
 // clips[].matteShift (seconds, default 0, from measure-lag.mjs) starts the matte that much later in its file than the normal clip.
@@ -37,7 +37,7 @@ const W = spec.width ?? 1920;
 const H = spec.height ?? 1080;
 const clips = spec.clips ?? [];
 const audio = spec.audio;
-const look = { color: "#ffffff", seed: 3, maxChars: 14, animate: "pop", shift: 0, place: "auto", hideMatteAbove: 0.25, ...(spec.look ?? {}) };
+const look = { color: "#ffffff", seed: 3, maxChars: 14, animate: "pop", shift: 0, place: "auto", hideMatteAbove: 0, ...(spec.look ?? {}) };
 if (!clips.length) {
   console.error("spec.clips must list at least one clip");
   process.exit(1);
@@ -117,29 +117,6 @@ function alphasFor(dir) {
   if (!alphaCache) alphaCache = clips.map((c) => matteAlpha(join(dir, c.matte)));
   return alphaCache;
 }
-// Circles (cx, cy, radius in output pixels) around the ball and the cars that are on screen, from the clip's telemetry,
-// for montage time T inside clip i. Null when the clip has no telemetry.
-function discsAt(i, T, start) {
-  const tel = teles[i];
-  if (!tel?.frames?.length) return null;
-  const c = clips[i];
-  const tt = T - start + c.mediaStart - (c.lag ?? 0);
-  const fr = tel.frames;
-  let lo = 0;
-  let hi = fr.length - 1;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (fr[mid].t < tt) lo = mid + 1; else hi = mid; }
-  const f = lo > 0 && Math.abs(fr[lo - 1].t - tt) < Math.abs(fr[lo].t - tt) ? fr[lo - 1] : fr[lo];
-  const out = [];
-  const add = (sc, grow) => {
-    if (!sc?.visible) return;
-    const rad = Math.max(sc.r ?? 0, sc.ry ?? 0) * grow;
-    if (!(rad > 0) || rad > W) return;
-    out.push([Math.round(sc.x * W), Math.round(sc.y * H), Math.max(40, Math.round(rad))]);
-  };
-  add(f.ball?.screen, 1.3);
-  (f.cars ?? []).forEach((car) => add(car.screen, 1.3));
-  return out;
-}
 // Montage-time intervals where a clip's matte covers more than look.hideMatteAbove of the frame for at least 0.1 s, padded by 0.1 s each side.
 function hideIntervals(dir) {
   if (!(look.hideMatteAbove > 0)) return [];
@@ -172,14 +149,7 @@ function hideIntervals(dir) {
     if (last && last[0] === iv[0] && iv[1] <= last[2] + 0.05) last[2] = Math.max(last[2], iv[2]);
     else merged.push([...iv]);
   }
-  return merged.map(([i, a, b]) => {
-    const A = r3(starts[i] + a);
-    const B = r3(starts[i] + b);
-    if (!teles[i]) return [i, A, B, null];
-    const samples = [];
-    for (let T = A; T < B; T += 1 / 30) samples.push([r3(T), discsAt(i, T, starts[i])]);
-    return [i, A, B, samples];
-  });
+  return merged.map(([i, a, b]) => [i, r3(starts[i] + a), r3(starts[i] + b)]);
 }
 function placeCards(dir) {
   const wordsFile = join(dir, "words.js");
@@ -284,20 +254,10 @@ ${audioTag}    </div>
         const els = RLFX.build(document.getElementById("lyrics"), cards, { width: ${W}, height: ${H}, color: LOOK.color, ys: YS });
         const tl = gsap.timeline({ paused: true });
         RLFX.animate(tl, cards, els, { style: LOOK.animate });
-        // While an explosion fills the frame the matte is cut down to circles around the cars and the ball (a mask that follows
-        // them from the telemetry); with no telemetry the whole matte is switched off for that stretch.
-        const mask = (discs) => discs.length
-          ? discs.map((d) => "radial-gradient(circle " + d[2] + "px at " + d[0] + "px " + d[1] + "px,#000 96%,transparent 100%)").join(",")
-          : "linear-gradient(transparent,transparent)";
-        for (const [i, a, b, samples] of HIDE) {
-          const el = "#cars-" + i;
-          if (samples) {
-            for (const [T, discs] of samples) { const m = mask(discs || []); tl.set(el, { css: { maskImage: m, webkitMaskImage: m } }, T); }
-            tl.set(el, { css: { maskImage: "none", webkitMaskImage: "none" } }, b);
-          } else {
-            tl.set(el, { opacity: 0 }, a);
-            tl.set(el, { opacity: 1 }, b);
-          }
+        // Optional (look.hideMatteAbove > 0): switch the matte layer off while it covers most of the frame.
+        for (const [i, a, b] of HIDE) {
+          tl.set("#cars-" + i, { opacity: 0 }, a);
+          tl.set("#cars-" + i, { opacity: 1 }, b);
         }
         window.__timelines["text-montage"] = tl;
       });
