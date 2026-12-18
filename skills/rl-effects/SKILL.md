@@ -43,6 +43,7 @@ Turns "I want it to look like this" into a recipe that can be recorded and rende
   thing in both. Presets, held cameras and camera tracks do. The Director camera cuts on its own and can differ between
   runs, so do not use it for a matte.
 - **Hide the HUD** (the default in `record_clip`) on every pass.
+- **Check the matte before building, and the render before saying it is done.** Run `measure-lag.mjs`, key with `--shift`, and `check-matte.mjs` must say ok for every clip; then grab frames from the finished video and compare them with the plain clip. A matte that looks fine as a single preview can still have a ghostly ball and see-through cars when the passes are not lined up.
 - **Check alignment before building.** `make-matte.mjs --preview` writes a frame with the normal pass, the green
   pass and the matte over red; look at it for ghosting before you do anything else.
 - **Say what is verified.** The recipes list what has been tested end to end and what has not. Do not describe an
@@ -59,7 +60,8 @@ Turns "I want it to look like this" into a recipe that can be recorded and rende
 | `references/two-pass-matte.md` | The green-screen technique: recording, keying, alignment, what goes wrong. |
 | `references/text-behind-car.md` | The lyrics-behind-the-car effect step by step, including timing and fonts. |
 | `scripts/make-matte.mjs` | Keys a green-screen recording into a transparent WebM, with a check image. |
-| `scripts/measure-lag.mjs` | Measures how far the green pass is behind the normal pass, for the spec's `matteShift`. |
+| `scripts/measure-lag.mjs` | Measures, to the frame, how far the green pass is behind the normal pass; feed it to `make-matte.mjs --shift`. |
+| `scripts/check-matte.mjs` | Checks that a matte's colours equal its normal clip's (catches ghostly balls and see-through cars). |
 | `scripts/embed-words.mjs` | Turns a transcript into the words file the text template reads. |
 | `scripts/build-text-montage.mjs` | Writes the composition for several clips, one lyric stream and a song with a fade-in, from a spec. |
 | `templates/text-behind/` | HyperFrames composition and lyric-card builder for the text-behind effect. |

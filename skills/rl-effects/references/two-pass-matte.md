@@ -23,7 +23,7 @@ record_clip {replay, goal | clock | start_frame/end_frame, shot:"ball_chase", na
 ## Key
 
 ```
-node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --normal take1.mp4 --preview take1.mp4 check.png 2.0
+node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --normal take1.mp4 --shift <lag from measure-lag.mjs> --preview take1.mp4 check.png 2.0
 ```
 
 - Output: VP9 with alpha (`.webm`), the same size and frame rate as the recording. About a minute for a clip of 5-8 s at 1080p60.

@@ -7,7 +7,7 @@
 3. the **green-pass clip with the green keyed out** (the whole keyed clip: cars, ball, boost trails, explosions, everything that is not green) on top of the words.
 
 Nothing is cut out of the keyed clip, nothing is masked and nothing is switched on and off by position. The two recordings must be the same game moment
-at the same time, so measure and apply `matteShift` for every clip (see "Two passes must line up").
+at the same time: for every clip run `measure-lag.mjs`, key with `make-matte.mjs --normal <normal> --shift <lag>` and confirm with `check-matte.mjs` (see "Two passes must line up").
 
 The effect: a song plays, the words appear one (or two) at a time in huge type, each in a different font, scaled to fill
 the screen, and the cars and ball stay **in front** of the words. Usually shot from a player's point of view; a chase
@@ -89,10 +89,15 @@ Cuts between clips are hard cuts. If you want them on the beat, choose the clip 
   a sensible value) switches the matte layer off while it covers more than that share of the frame, and then the cars and ball are behind the words too. Do not
   try to keep only the cars and the ball in front (masks from the telemetry were tried: the telemetry is only accurate to about 0.1-0.2 s, so fast balls and cars were cut away).
   The generator also computes `mediaStart` for you from the telemetry (`anchor_t + lag - lead`, `lag` per clip, `lead` default 4); give `mediaStart` yourself for any other cut.
-- **Two passes must line up.** Each pass has its own start sync, and the green pass can fall back to a worse one than the normal pass (0.3 s apart was seen);
-  then the matte is shifted against the picture. Run `node scripts/measure-lag.mjs <name>.mp4 <name>_green.mp4` for **every clip pair** (it compares the non-green pixels of the green pass with the normal pass,
-  which must be identical, so it is exact to a frame; a one-frame offset, 17 ms, showed up on one clip) and put the result in the clip's `matteShift` in the spec, also when it is tiny.
-  A margin near 0 or a warning means the match is not clear: check by eye.
+- **Two passes must line up, or the cars and ball look ghostly.** Each pass has its own start sync and the green pass can end up a fraction of a second
+  from the normal pass (0.3 s was seen, and one frame on another clip). `make-matte.mjs --normal` takes the matte's **colours from the normal pass and its shape from the
+  green pass**, so when they are not lined up the colours come from one moment and the shape from another: the ball turns pale and transparent and dark cars become
+  see-through outlines. That was the "invisible ball and car" in v2-v5 of the Jocelyn Flores montage; it hit clip 1 (0.3 s) worst. Every clip pair, in this order:
+  1. `node scripts/measure-lag.mjs <name>.mp4 <name>_green.mp4` (compares the non-green pixels of the green pass with the normal pass, exact to a frame) gives the lag;
+  2. `node scripts/make-matte.mjs <name>_green.mp4 <name>_matte.webm --normal <name>.mp4 --shift <lag>` keys it already lined up with the normal clip, so the spec needs no `matteShift`
+     (`matteShift` in the spec is only for a matte keyed without `--shift`);
+  3. `node scripts/check-matte.mjs <name>.mp4 <name>_matte.webm --start <mediaStart>` must print `ok` (colour difference around 3-8; a bad matte is far above 20).
+  4. After rendering, look at real frames of the **render** next to the plain clip (ball and cars present and solid) before you say it is done.
 - **Show the goal (the default, not a rule).** Record each goal with `pre:5, post:3` and trim to `mediaStart = anchor_t + lag - 4`, `duration 5`: the goal lands 4 s in with a second of
   the explosion after it. `record_clip` now corrects its start sync with the camera's motion when the resume sync fails; before that, such clips
   were about a second behind the telemetry and were cut a second before the goal.
