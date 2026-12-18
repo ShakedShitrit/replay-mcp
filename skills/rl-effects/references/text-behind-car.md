@@ -32,8 +32,11 @@ camera works too.
    so the text has room above and around it.
 3. **Record both passes:** `record_clip {..., pov:"scorer", matte:true, name:"take1"}` (or `shot:"ball_chase"` instead of `pov`) gives
    `take1.mp4` and `take1_green.mp4`.
-4. **Key** the green pass: `node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --normal take1.mp4 --preview take1.mp4 check.png 2`
-   and look at `check.png` (see two-pass-matte.md).
+4. **Prepare the clip** (measures, keys and checks in one go, about a minute):
+   `node scripts/prepare-clip.mjs take1.mp4 take1_green.mp4 --out <project>/clips --name take1 --telemetry take1.telemetry.json`
+   It measures the lag between the passes and between video and telemetry, keys the matte lined up with and coloured from the normal clip, checks it, and prints the clip entry for
+   `spec.json`. If it fails it says why; do not use a clip it rejected. (By hand the same steps are `measure-lag.mjs`, `make-matte.mjs --normal ... --shift <lag>`,
+   `check-matte.mjs`; see two-pass-matte.md.)
 5. **Word timings.** Cut the song segment, then transcribe it **after asking the user** (it downloads a speech model, from
    75 MB up to 3 GB):
    ```bash
@@ -55,14 +58,16 @@ camera works too.
 One lyric stream runs across all the clips, with the song underneath, so the montage is built from a spec rather than by hand:
 
 1. Record each goal with `record_clip ... pov:"scorer", matte:true, name:"c1"` (then `c2`, ...; make a minority of them `shot:"ball_chase"` for
-   variety) and key each one with
-   `make-matte.mjs c1_green.mp4 c1_matte.webm --normal c1.mp4`. Both passes of one clip must use the same camera (`matte:true` does that). Presets other
+   variety) and run `prepare-clip.mjs` on each pair (it keys and checks the matte and prints the entry for `spec.json`). Both passes of one clip must use the same camera (`matte:true` does that). Presets other
    than `ball_chase` depend on exact replay time, which is only known for replays scanned in game; `pov` and `ball_chase` do not.
 2. Write `spec.json` (see the header of `scripts/build-text-montage.mjs`): the clips in order with their durations, the song with
    `start` (the song second at the first frame; begin a little before the first lyric you want) and `fadeIn` / `fadeOut`
    seconds, and the look. The fade is a volume automation lane on the `<audio>`, so it works in preview and render.
 3. Make the words relative to the same start: `node embed-words.mjs transcript.json words.js --offset <audio.start> --duration <total>`.
 4. `node build-text-montage.mjs spec.json index.html`, copy `lyric-cards.js` next to it, then `npx hyperframes check`.
+5. Render, then **`node scripts/verify-render.mjs <render.mp4> spec.json`** and look at the two contact sheets it writes and at the moments the user cares about (goals,
+   explosions, the first seconds). That is the definition of done: a passing `check` is not proof that the video is right. If something looks wrong, `references/troubleshooting.md`
+   lists the known causes and `node scripts/selftest.mjs` tells you whether the scripts are at fault.
 
 Cuts between clips are hard cuts. If you want them on the beat, choose the clip durations so each cut falls on a word start
 (`words.js` has the times).

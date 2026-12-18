@@ -2,13 +2,13 @@
 //
 //   node measure-lag.mjs <normal.mp4> <green.mp4>
 //
-// Everything in the green pass that is not the green key colour (the cars, the ball, boost, explosions) is rendered by the game exactly as in
+// Everything in the green pass that is not the key colour (the cars, the ball, boost, explosions) is rendered by the game exactly as in
 // the normal pass, so those pixels must be identical in both when the two are lined up. This tries every shift of up to half a second and
-// prints the one where they match best, in seconds: put it in the spec as the clip's "matteShift" (the matte starts that much later in its file
-// than the normal clip does). Positive: the green pass shows each event later than the normal pass. Needs ffmpeg.
+// prints the one where they match best, in seconds, as {"lag": 0.3, "error": .., "atZero": .., "margin": ..}. Positive: the green pass shows each event later than the normal pass.
+// Give the lag to make-matte.mjs as `--shift <lag>` (prepare-clip.mjs does all of this for you). With the matte keyed that way the spec needs no matteShift.
 //
-// The output also has "error" (mean colour difference at the best shift), "atZero" (the same with no shift) and "margin" (how much worse the
-// next best shift is); a margin near 0 means the match is not clear, look at both clips together before trusting it.
+// "error" is the mean colour difference at the best shift, "atZero" the same with no shift, "margin" how much worse the next best shift is; a margin of 3 or less means the match is
+// not clear (a clip that is mostly still, or has almost no car or ball on screen): look at both clips together before trusting it. Needs ffmpeg.
 import { spawnSync } from "node:child_process";
 
 const [normal, green] = process.argv.slice(2);
@@ -28,8 +28,20 @@ function frames(file) {
 const a = frames(normal);
 const g = frames(green);
 const n = Math.min(a.n, g.n);
-// Pixels that are the key colour in a green frame (strongly green) are left out of the comparison.
-const isKey = (d, o) => d[o + 1] > d[o] + 60 && d[o + 1] > d[o + 2] + 60;
+// The key colour: the most common colour (quantized) of a frame from the middle of the green pass. Pixels close to it are background and left out of the comparison.
+// (Not "anything green": a lime car is green too and is exactly what has to be compared.)
+const key = (() => {
+  const f = Math.floor(g.n / 2);
+  const counts = new Map();
+  for (let p = 0; p < N; p++) {
+    const o = (f * N + p) * 3;
+    const k = ((g.data[o] >> 3) << 10) | ((g.data[o + 1] >> 3) << 5) | (g.data[o + 2] >> 3);
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  return [((best >> 10) & 31) * 8 + 4, ((best >> 5) & 31) * 8 + 4, (best & 31) * 8 + 4];
+})();
+const isKey = (d, o) => Math.abs(d[o] - key[0]) + Math.abs(d[o + 1] - key[1]) + Math.abs(d[o + 2] - key[2]) < 56;
 function error(k) {
   // compares normal frame i with green frame i + k, on every second frame to keep it quick
   let sum = 0;

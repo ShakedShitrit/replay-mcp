@@ -22,8 +22,15 @@ record_clip {replay, goal | clock | start_frame/end_frame, shot:"ball_chase", na
 
 ## Key
 
+**The easy way, and the way to use:** `node scripts/prepare-clip.mjs take1.mp4 take1_green.mp4 --out <project>/clips --name take1 --telemetry take1.telemetry.json`
+measures both lags, keys the matte, checks it and prints the entry for `spec.json` (about a minute; it refuses a clip whose check fails).
+
+The same steps by hand:
+
 ```
-node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --normal take1.mp4 --shift <lag from measure-lag.mjs> --preview take1.mp4 check.png 2.0
+node scripts/measure-lag.mjs take1.mp4 take1_green.mp4          # prints the lag of the green pass in seconds
+node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --normal take1.mp4 --shift <lag> --preview take1.mp4 check.png 2.0
+node scripts/check-matte.mjs take1.mp4 take1_matte.webm --green take1_green.mp4 --lag <lag>
 ```
 
 - Output: VP9 with alpha (`.webm`), the same size and frame rate as the recording. About a minute for a clip of 5-8 s at 1080p60.
@@ -44,8 +51,10 @@ node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --normal take1.mp4 
 - **Colours come from the normal pass (`--normal`).** The green pass is lit with a little green: a lime car goes dark, flames turn red-orange and the purple glow turns teal once despilled (measured), so the matte takes each pixel's colour from the normal clip at the same frame. This changes colours only, never shapes, which is why `--shift` (the lag from `measure-lag.mjs`) is required.
 - **If a car is still partly keyed out,** check it in `check.png` and with `check-matte.mjs`; a car whose paint is almost exactly the screen's green is the hard case (tell the user: a different car paint is the fix).
 - `check.png`: top row normal and green pass, bottom row the matte over red and the composite. Look for: a red or
-  green fringe around the car (raise `--blend`, keep despill), parts of the scene left in the matte, and a doubled car in
+  green fringe around the car, parts of the scene left in the matte, and a doubled car in
   the composite (the passes are out of line).
+- **Verify, do not assume.** `check-matte.mjs` with `--green` and `--lag` fails when the matte's shape is not the green pass's shape at the measured lag (a matte keyed without `--shift`), and without
+  them it fails on a matte of the wrong clip. `node scripts/selftest.mjs` runs the whole key on synthetic clips and fails if any behaviour above regresses.
 
 ## Layer
 

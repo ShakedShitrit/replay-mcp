@@ -246,6 +246,9 @@ func (r *Recorder) Record(ctx context.Context, req Request) (res *Result, err er
 	if err := waitStable(raw, 10*time.Second); err != nil {
 		return nil, err
 	}
+	if err := r.checkPicture(ctx, raw); err != nil {
+		return nil, err
+	}
 	syncErr := errors.New("telemetry never saw playback resume")
 	if wall, ok := resumeWall(ev.samples); ok {
 		var rs telemetry.Sync

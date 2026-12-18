@@ -88,3 +88,27 @@ func TestLagByMotion(t *testing.T) {
 		t.Errorf("flat video gave correlation %.2f", p)
 	}
 }
+
+func TestPictureFrozen(t *testing.T) {
+	still := make([]float64, 100) // a main menu or a minimized window: nothing changes
+	for i := range still {
+		still[i] = 0.001
+	}
+	still[40] = 0.31 // one blip (a menu animation) does not make it a replay
+	if !pictureFrozen(still) {
+		t.Error("a picture with one blip should count as frozen")
+	}
+	playing := make([]float64, 100)
+	for i := range playing {
+		playing[i] = 0.001
+		if i >= 30 {
+			playing[i] = 0.8 // paused for the first 30 frames, then the replay plays
+		}
+	}
+	if pictureFrozen(playing) {
+		t.Error("a recording that plays for most of its length is not frozen")
+	}
+	if pictureFrozen(make([]float64, 5)) {
+		t.Error("a very short series cannot be judged and must not be reported as frozen")
+	}
+}

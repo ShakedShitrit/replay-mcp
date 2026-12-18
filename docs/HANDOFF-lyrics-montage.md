@@ -7,7 +7,7 @@ pending; every decision below was made by them or follows from what they said.
 
 Combine several of their goals from different replays (replays with **hyped titles**: they picked that reading of "robastic names") into one
 montage with the text-behind-the-cars effect, using
-`D:\shaks\Music\XXXTENTACION - Jocelyn Flores (Audio) [FAucVNRx_mU].mp3` as the music. The lyrics they want start at **0:43**; start the music
+the user's own copy of the song ("Jocelyn Flores" mp3) as the music. The lyrics they want start at **0:43**; start the music
 a little before with a volume fade-in from 0 to 100%. Answers they gave: about **25 s** total (5 goals of ~5 s), transcribe with **medium.en**.
 Skill: `rl-effects` (recipe in `skills/rl-effects/references/text-behind-car.md`, "Several goals in one montage").
 
@@ -16,7 +16,7 @@ Skill: `rl-effects` (recipe in `skills/rl-effects/references/text-behind-car.md`
 - Chase camera preset `ball_chase` for every clip (the only preset that is safe for replays not scanned in game).
 - Clips, in montage order (replay file names are in `%USERPROFILE%\OneDrive\Documents\My Games\Rocket League\TAGame\Demos`, full 32-hex names):
 
-| # | Title | Replay | Goal (by "bloop", the user) | Status |
+| # | Title | Replay | Goal (scored by the user) | Status |
 |---|---|---|---|---|
 | 1 | flicks | `759DCB7011F1C02A6144F6805A80F8CE` | 4 | **recorded**, both passes: `c1_flicks.mp4`, `c1_flicks_green.mp4`, 6.62 s, `anchor_t` 5.36 |
 | 2 | peak passes | `DD528B774391F538FEC7C3B32BFB5B18` | 3 | **recorded**, both passes: `c2_passes*.mp4`, 5.12 s, `anchor_t` 4.08 |
@@ -24,7 +24,7 @@ Skill: `rl-effects` (recipe in `skills/rl-effects/references/text-behind-car.md`
 | 4 | wtf wall skimmer | `3F8B359A49981745EBEA52A4C3A7DEC0` | 3 | **recorded**, 5.14 s, `anchor_t` 4.10 |
 | 5 | clutch | `CFB191D811F1D7BC82D1169ED443298E` | 6 | **recorded**, 6.85 s, `anchor_t` 5.58 |
 
-  Clips are under `C:\Users\shaks\Videos\rl-montage\clips\<replay file name>\`. Record with:
+  Clips are under `<videos folder>\rl-montage\clips\<replay file name>\`. Record with:
   `replay_open {replay, time: 70}` first (the running MCP server predates the fix that opens the replay for you), then
   `record_clip {replay, goal, pre:4, post:1, shot:"ball_chase", matte:true, name:"cN_xxx"}`. Windows come out about 5-6.6 s long because
   unscanned replays do not map frames to seconds at 30 fps; that is expected.
@@ -40,7 +40,7 @@ Skill: `rl-effects` (recipe in `skills/rl-effects/references/text-behind-car.md`
 
 ## The project
 
-`C:\Users\shaks\Videos\rl-montage\projects\jocelyn-lyrics` (HyperFrames project): `audio/song.mp3`, `audio/transcript.json`,
+`<videos folder>\rl-montage\projects\jocelyn-lyrics` (HyperFrames project): `audio/song.mp3`, `audio/transcript.json`,
 `audio/words_clean.json`, `audio/words_from_043.json`, `words.js`, `lyric-cards.js`. `index.html` there is still the empty scaffold: it will be
 replaced by the generator. Copy or key the clips into `clips/` (names like `c1.mp4`, `c1_matte.webm`).
 
@@ -99,3 +99,10 @@ User on v2: green screen and lyrics "don't work good", text barely visible on so
 - **2026-12-18 v6 (root cause of the "invisible ball and car"):** `make-matte.mjs --normal` took the matte's colours from the normal pass and its shape from the green pass, assuming they were frame-aligned. Clip q1's passes were 0.3 s apart (q4: 1 frame), so colours and shape came from different moments: pale transparent ball, see-through black cars. Fixed with `make-matte.mjs --shift <lag>` (aligns the green pass before keying; the spec then has no `matteShift`), new `check-matte.mjs` (matte colours must equal the normal clip's; all five clips ok) and `measure-lag.mjs`. q1 and q4 re-keyed. v6 render `renders/jocelyn_montage_v6.mp4`, checked by comparing real render frames with the plain clips in the first 10 s (ball and cars solid at 3.3 s, 3.9 s, 6.3 s, 8.1 s). Lesson: verify the finished video against the plain clips before reporting done.
 - **2026-12-18 v7 (what was left after v6):** the ball/car interiors were already solid; the minor remaining defect was **glow washes**: during goal explosions the green screen turns lighter/tinted, the colour key kept it as object and `--normal` filled it with stadium scenery, which sat above the words and chopped them (clip 2 at 9.7 s: 47% of the frame). New default `make-matte.mjs --keyer smart` (background = key plus added light; near-white counts as object; small gaps filled; green cars checked and kept). All five clips re-keyed, all pass `check-matte.mjs`; v7 rendered (`renders/jocelyn_montage_v7.mp4`) and compared with v6 on the explosion frames (the "GOAL" scenery patch no longer cuts "PUT YOUR" at 9.7 s). Text heights changed slightly because placement is computed from the mattes. Known leftovers: small scenery fragments at the very end of explosions (c3 4.8 s, c5 4.8 s), and the wing's white parts can show a letter through a hole (14.3 s).
 - **2026-12-18 v10 (user: "it is a masking problem, there shouldn't be any masking, only keying"):** screenshots `renders/tf is this debugging*.PNG` showed hard, blocky bites out of letters next to goal explosions ("help" at 14.6-14.8 s). Cause: my "smart" key (hard thresholds + morphological fill) created square holes, and before that the plain colour key kept the explosion's glow wash as solid scenery patches over the words. Findings: compression of the matte file is not the cause (stored alpha equals the key's alpha, mean error 0.13). Plain keying of the green pass alone has wrong colours (lime car dark, flames red-orange, glow teal), so colours come from the normal pass (aligned with `--shift`). Final: `--keyer additive` (key colour plus added light = background; per pixel, soft; no mask shape, no morphology), smart keyer removed. All five clips re-keyed, aligned (check-matte offsets 0/-1 frames), v10 rendered (`renders/jocelyn_montage_v10.mp4`) and compared with v7 on the screenshot frames: "help" whole, AMED/PUT YOUR/FUCKING clean, balls/cars/lime car solid. check-matte.mjs now checks alignment (brightness correlation over solid pixels at +-6 frames), not colours. Known leftover: a small scenery fragment under the wing in clip 2 at 4.3 s.
+
+## Update 2026-12-18 (final: hardening so nobody debugs this again)
+
+The montage is finished (v10, approved by the user). What was built so the same problems cannot return:
+- `skills/rl-effects/scripts/prepare-clip.mjs` (one command per clip pair), `measure-lag.mjs` / `measure-sync.mjs`, `make-matte.mjs --keyer additive`, `check-matte.mjs` (right clip; shape lined up with the green pass), `verify-render.mjs` (per-clip timing of a finished render plus contact sheets), `selftest.mjs` (17 checks on synthetic clips, one for each bug that cost debugging time), `references/troubleshooting.md` (symptom, cause, fix).
+- `record_clip` fails with a clear message on a frozen recording (game minimized or OBS not capturing); it used to report success on a clip of the main menu. Unit-tested and checked against 23 real recordings (none flagged).
+- Rules for the next person: the layering is normal clip, words, keyed green clip on top, with no masking or hiding; a render is done only after `verify-render.mjs` has run and its sheets have been looked at.

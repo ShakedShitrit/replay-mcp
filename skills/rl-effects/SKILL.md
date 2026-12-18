@@ -43,7 +43,10 @@ Turns "I want it to look like this" into a recipe that can be recorded and rende
   thing in both. Presets, held cameras and camera tracks do. The Director camera cuts on its own and can differ between
   runs, so do not use it for a matte.
 - **Hide the HUD** (the default in `record_clip`) on every pass.
-- **Check the matte before building, and the render before saying it is done.** Run `measure-lag.mjs`, key with `--shift`, and `check-matte.mjs` must say ok for every clip; then grab frames from the finished video and compare them with the plain clip. A matte that looks fine as a single preview can still have a ghostly ball and see-through cars when the passes are not lined up.
+- **Definition of done.** Never tell the user a render is finished until you have run `verify-render.mjs` and **looked at its contact sheets and at the moments the user mentioned**.
+  Use `prepare-clip.mjs` for every clip pair (it measures, keys and checks); a clip it rejects is not used. A matte that looks fine in one preview can still have a ghostly ball
+  when the two passes are not lined up, and a passing `hyperframes check` says nothing about the picture. If something looks wrong, read `references/troubleshooting.md` and run
+  `node scripts/selftest.mjs` to see whether the scripts or the footage are at fault.
 - **Check alignment before building.** `make-matte.mjs --preview` writes a frame with the normal pass, the green
   pass and the matte over red; look at it for ghosting before you do anything else.
 - **Say what is verified.** The recipes list what has been tested end to end and what has not. Do not describe an
@@ -59,9 +62,14 @@ Turns "I want it to look like this" into a recipe that can be recorded and rende
 | `references/effect-recipes.md` | The effects this toolkit can make, how each is built, and how far each has been tested. |
 | `references/two-pass-matte.md` | The green-screen technique: recording, keying, alignment, what goes wrong. |
 | `references/text-behind-car.md` | The lyrics-behind-the-car effect step by step, including timing and fonts. |
-| `scripts/make-matte.mjs` | Keys a green-screen recording into a transparent WebM, with a check image. |
+| `references/troubleshooting.md` | Symptom, cause, fix for everything that went wrong so far (recording, matte, montage). |
+| `scripts/prepare-clip.mjs` | One command per recorded clip pair: measures both lags, keys the matte, checks it, prints the entry for `spec.json`. Start here. |
+| `scripts/make-matte.mjs` | Keys a green-screen recording into a transparent WebM (additive keyer, colours from the normal clip, `--shift` for the pass lag), with a check image. |
 | `scripts/measure-lag.mjs` | Measures, to the frame, how far the green pass is behind the normal pass; feed it to `make-matte.mjs --shift`. |
-| `scripts/check-matte.mjs` | Checks that a matte is lined up with its normal clip to the frame (catches ghosting and wrong clips). |
+| `scripts/check-matte.mjs` | Checks a matte is the right clip and (with `--green --lag`) that its shape is lined up with the green pass. |
+| `scripts/measure-sync.mjs` | How far a clip's video runs behind its telemetry (where the goal lands in the cut). |
+| `scripts/verify-render.mjs` | Checks a finished render's timing per clip and writes contact sheets to look at. The last step before "done". |
+| `scripts/selftest.mjs` | Builds synthetic clips and checks every script against the failures that cost debugging time. Run it first when something looks wrong. |
 | `scripts/embed-words.mjs` | Turns a transcript into the words file the text template reads. |
 | `scripts/build-text-montage.mjs` | Writes the composition for several clips, one lyric stream and a song with a fade-in, from a spec. |
 | `templates/text-behind/` | HyperFrames composition and lyric-card builder for the text-behind effect. |
