@@ -91,7 +91,7 @@
 
   // fitSize: the font size (px) at which text of width `widthAt100` (measured at 100px) fills the box.
   function fitSize(widthAt100, box, o) {
-    const opt = Object.assign({ fill: 0.92, maxHeight: 0.8, minSize: 80 }, o);
+    const opt = Object.assign({ fill: 0.86, maxHeight: 0.8, minSize: 80 }, o);
     const byWidth = (box.width * opt.fill * 100) / Math.max(widthAt100, 1);
     return Math.max(opt.minSize, Math.min(byWidth, box.height * opt.maxHeight));
   }

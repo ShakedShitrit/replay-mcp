@@ -74,6 +74,12 @@ Cuts between clips are hard cuts. If you want them on the beat, choose the clip 
   energy (300-3400 Hz) against the word starts, and for such a stretch move each word to the nearest strong vocal onset within about 0.3 s, keeping the
   order (a small dynamic-programming snap; the first line of the Jocelyn Flores montage moved by 60-190 ms this way). Words elsewhere were already
   within a few milliseconds of the onsets and should be left alone.
+- **The goal explosion swallows the words.** In player view the goal explosion fills the screen for a moment. It is not green, so it is in the matte,
+  which is above the text: the words showed only through gaps ("holes") in it. `build-text-montage.mjs` therefore switches the matte layer off
+  (`tl.set` on the matte's opacity) while the matte covers more than `look.hideMatteAbove` (default 0.25) of the frame, and the words are then on top.
+- **Two passes must line up.** Each pass has its own start sync, and the green pass can fall back to a worse one than the normal pass (0.3 s apart was seen);
+  then the matte is shifted against the picture. Run `node scripts/measure-lag.mjs <name>.mp4 <name>_green.mp4` (it compares how the pictures change from
+  frame to frame) and put the result in the clip's `matteShift` in the spec. Near 0 means nothing to do; a weak-match warning means check by eye.
 - **Show the goal.** Record each goal with `pre:5, post:3` and trim to `mediaStart = anchor_t - 4`, `duration 5`: the goal lands 4 s in with a second of
   the explosion after it. `record_clip` now corrects its start sync with the camera's motion when the resume sync fails; before that, such clips
   were about a second behind the telemetry and were cut a second before the goal.
@@ -87,7 +93,7 @@ Cuts between clips are hard cuts. If you want them on the beat, choose the clip 
   Poppins, Outfit), never the same one twice in a row. The light faces (Space Mono, JetBrains Mono, EB Garamond) are not in the pool: huge, white
   and over bright scenery they were unreadable. Every card also gets a dark halo behind the letters. A `seed` makes the choice
   repeatable; change it for a different set. Bundled fonts render offline with no setup; using other fonts needs local font files.
-- **Size.** Each card is measured in the page and scaled so the text is 92% of the frame width, up to 80% of its height.
+- **Size.** Each card is measured in the page and scaled so the text is 86% of the frame width (the pop-in starts at 112%, so 92% ran off the edge), up to 80% of its height.
   Short words come out enormous, long ones smaller.
 - **One word at a time.** A card with two words shows the second word when it is sung (`reveal: "word"`, the default), not together with the first; the whole line is laid out from the start, so the first word sits where it will end up. `reveal: "card"` shows both at once.
 - **Motion.** `cut` (hard on/off) or `pop` (a quick scale-in). Anything fancier (a shake on the beat, a colour flash) is a

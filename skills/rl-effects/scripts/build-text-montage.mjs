@@ -12,6 +12,9 @@
 // }
 // look.shift (seconds, default 0) moves every word later (positive) or earlier (negative); look.place "auto" (default) puts each
 // card at the height where the cars and ball cover it least, from the mattes; "center" keeps every card in the middle.
+// look.hideMatteAbove (default 0.25, 0 = never): while the matte covers more than this share of the frame (the goal explosion fills
+// the screen in player view and would swallow the words), the matte layer is switched off so the words stay readable on top.
+// clips[].matteShift (seconds, default 0, from measure-lag.mjs) starts the matte that much later in its file than the normal clip.
 // clips[].duration is in seconds and is also where the next clip starts; mediaStart trims into the clip.
 // audio.start is the song time (seconds) at the first frame. words.js must hold words relative to that
 // first frame (embed-words.mjs --offset <audio.start>). Needs rl-telemetry-free lyric-cards.js next to index.html.
@@ -29,7 +32,7 @@ const W = spec.width ?? 1920;
 const H = spec.height ?? 1080;
 const clips = spec.clips ?? [];
 const audio = spec.audio;
-const look = { color: "#ffffff", seed: 3, maxChars: 14, animate: "pop", shift: 0, place: "auto", ...(spec.look ?? {}) };
+const look = { color: "#ffffff", seed: 3, maxChars: 14, animate: "pop", shift: 0, place: "auto", hideMatteAbove: 0.25, ...(spec.look ?? {}) };
 if (!clips.length) {
   console.error("spec.clips must list at least one clip");
   process.exit(1);
@@ -55,9 +58,11 @@ const pairs = clips
     t += c.duration;
     const media = c.mediaStart ? ` data-media-start="${r3(c.mediaStart)}"` : "";
     const attrs = `data-start="${start}" data-duration="${r3(c.duration)}"${media}`;
+    const mediaM = (c.mediaStart ?? 0) + (c.matteShift ?? 0);
+    const attrsM = `data-start="${start}" data-duration="${r3(c.duration)}"${mediaM > 0 ? ` data-media-start="${r3(mediaM)}"` : ""}`;
     return (
       `      <video id="base-${i}" class="clip layer base" src="${c.base}" muted playsinline ${attrs} data-track-index="0"></video>\n` +
-      `      <video id="cars-${i}" class="clip layer cars" src="${c.matte}" muted playsinline ${attrs} data-track-index="2"></video>`
+      `      <video id="cars-${i}" class="clip layer cars" src="${c.matte}" muted playsinline ${attrsM} data-track-index="2"></video>`
     );
   })
   .join("\n");
@@ -89,6 +94,45 @@ function matteAlpha(path) {
   const n = Math.floor(r.stdout.length / (AW * AH));
   return { n, data: r.stdout };
 }
+let alphaCache = null;
+function alphasFor(dir) {
+  if (!alphaCache) alphaCache = clips.map((c) => matteAlpha(join(dir, c.matte)));
+  return alphaCache;
+}
+// Montage-time intervals where a clip's matte covers more than look.hideMatteAbove of the frame for at least 0.1 s, padded by 0.1 s each side.
+function hideIntervals(dir) {
+  if (!(look.hideMatteAbove > 0)) return [];
+  const al = alphasFor(dir);
+  const out = [];
+  let t0 = 0;
+  clips.forEach((c, i) => {
+    const a = al[i];
+    const media = (c.mediaStart ?? 0) + (c.matteShift ?? 0);
+    if (a) {
+      let from = null;
+      const close = (to) => { if (from !== null && to - from >= 0.1) out.push([i, r3(Math.max(0, from - 0.1)), r3(Math.min(c.duration, to + 0.1))]); from = null; };
+      for (let t = 0; t < c.duration; t += 1 / FPSA) {
+        const f = Math.min(a.n - 1, Math.max(0, Math.round((t + media) * FPSA)));
+        let on = 0;
+        for (let k = 0; k < AW * AH; k++) if (a.data[f * AW * AH + k] > 90) on++;
+        const cover = on / (AW * AH);
+        if (cover > look.hideMatteAbove) { if (from === null) from = t; } else close(t);
+      }
+      close(c.duration);
+    }
+    t0 += c.duration;
+  });
+  let base = 0;
+  const starts = clips.map((c) => { const s0 = base; base += c.duration; return s0; });
+  // Overlapping or touching intervals of one clip become one (a "show" at the end of one must not undo the next "hide").
+  const merged = [];
+  for (const iv of out) {
+    const last = merged[merged.length - 1];
+    if (last && last[0] === iv[0] && iv[1] <= last[2] + 0.05) last[2] = Math.max(last[2], iv[2]);
+    else merged.push([...iv]);
+  }
+  return merged.map(([i, a, b]) => [i, r3(starts[i] + a), r3(starts[i] + b)]);
+}
 function placeCards(dir) {
   const wordsFile = join(dir, "words.js");
   const cardsFile = join(dir, "lyric-cards.js");
@@ -98,9 +142,9 @@ function placeCards(dir) {
   new Function("window", readFileSync(cardsFile, "utf8"))(win);
   const words = (win.RL_WORDS || []).map((w) => ({ ...w, start: w.start + look.shift, end: w.end + look.shift }));
   const cards = win.RLFX.groupWords(words, { maxChars: look.maxChars });
-  const alphas = clips.map((c) => matteAlpha(join(dir, c.matte)));
+  const alphas = alphasFor(dir);
   let t0 = 0;
-  const spans = clips.map((c) => { const o = { start: t0, end: t0 + c.duration, media: c.mediaStart ?? 0 }; t0 += c.duration; return o; });
+  const spans = clips.map((c) => { const o = { start: t0, end: t0 + c.duration, media: (c.mediaStart ?? 0) + (c.matteShift ?? 0) }; t0 += c.duration; return o; });
   const candidates = [0.28, 0.36, 0.44, 0.5, 0.58, 0.66];
   const half = 0.16; // text band: about a third of the height
   const stats = [];
@@ -147,6 +191,8 @@ function placeCards(dir) {
   }
   return placed;
 }
+const hide = hideIntervals(dirname(specPath));
+if (hide.length) console.log("matte hidden while it covers most of the frame:", hide.map(([i, a, b]) => `clip ${i + 1} ${a}-${b}s`).join(", "));
 let ys = null;
 if (look.place === "auto") {
   ys = placeCards(dirname(specPath));
@@ -181,6 +227,7 @@ ${audioTag}    </div>
     <script src="lyric-cards.js"></script>
     <script>
       const LOOK = ${JSON.stringify(look)};
+      const HIDE = ${JSON.stringify(hide)};
       const YS = ${JSON.stringify(ys ? ys.map((y) => Math.round(y * 1000) / 1000) : null)};
       // The words are measured in the page, so the fonts must be loaded first.
       document.fonts.ready.then(() => {
@@ -189,6 +236,10 @@ ${audioTag}    </div>
         const els = RLFX.build(document.getElementById("lyrics"), cards, { width: ${W}, height: ${H}, color: LOOK.color, ys: YS });
         const tl = gsap.timeline({ paused: true });
         RLFX.animate(tl, cards, els, { style: LOOK.animate });
+        for (const [i, a, b] of HIDE) {
+          tl.set("#cars-" + i, { opacity: 0 }, a);
+          tl.set("#cars-" + i, { opacity: 1 }, b);
+        }
         window.__timelines["text-montage"] = tl;
       });
     </script>
