@@ -96,7 +96,7 @@ Cuts between clips are hard cuts. If you want them on the beat, choose the clip 
   1. `node scripts/measure-lag.mjs <name>.mp4 <name>_green.mp4` (compares the non-green pixels of the green pass with the normal pass, exact to a frame) gives the lag;
   2. `node scripts/make-matte.mjs <name>_green.mp4 <name>_matte.webm --normal <name>.mp4 --shift <lag>` keys it already lined up with the normal clip, so the spec needs no `matteShift`
      (`matteShift` in the spec is only for a matte keyed without `--shift`);
-  3. `node scripts/check-matte.mjs <name>.mp4 <name>_matte.webm --start <mediaStart>` must print `ok` (colour difference around 3-8; a bad matte is far above 20).
+  3. `node scripts/check-matte.mjs <name>.mp4 <name>_matte.webm --start <mediaStart>` must print `ok` with a typical offset of 0 or 1 frames (2 or more fails: the matte is early or late; a wrong clip fails too).
   4. After rendering, look at real frames of the **render** next to the plain clip (ball and cars present and solid) before you say it is done.
 - **Show the goal (the default, not a rule).** Record each goal with `pre:5, post:3` and trim to `mediaStart = anchor_t + lag - 4`, `duration 5`: the goal lands 4 s in with a second of
   the explosion after it. `record_clip` now corrects its start sync with the camera's motion when the resume sync fails; before that, such clips

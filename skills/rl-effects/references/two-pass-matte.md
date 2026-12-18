@@ -32,15 +32,16 @@ node scripts/make-matte.mjs take1_green.mp4 take1_matte.webm --normal take1.mp4 
   removing it afterwards (`despill`, used without `--normal`) shifts paint colours: a lime-yellow car came out orange.
 - **The game's green is not one fixed colour.** Measured: `#00FE00` on three maps, `#24DA24` on Park (night), `#11DE11` on Park, `#00FE20` on a goal-2 test clip. The script finds it itself (the most common colour of the frame) and prints `key colour #RRGGBB`; a hard-coded colour left the whole scene in the matte on two maps. Pass `--color RRGGBB` only if detection complains. `--similarity` and `--blend` widen or
   soften the edge; `--no-despill` keeps the green tint some edges pick up.
-- **The keyer (`--keyer smart`, the default).** A plain colour key has two failure modes, both measured on real clips:
-  1. **Glow washes.** A goal explosion lights the whole screen, which turns the green background into a lighter, tinted green that no key tolerance matches.
-     A colour key then keeps huge patches of it as "object", and because `--normal` fills the matte with the normal pass's colours, those patches show **stadium scenery above the words**
-     (47% of one frame; the words looked chopped, with only some letters visible). The smart key calls a pixel background when it is the key colour **plus added light**, i.e. no channel is
-     darker than the key. Real objects are darker than the key in some channel, so they stay. It took that frame from 47% to 11% opaque.
-  2. **Green-tinted objects.** `chromakey` compares only the hue, so a dark or green-tinted part of a ball or car (a green reflection) counts as background and becomes a hole: it dropped about 65% of
-     such pixels, `colorkey` (whole colour, default inside the smart key) about 20% (mostly edge pixels). **Green cars are kept** (100% of a lime car's pixels, checked), which a "drop everything green" rule would not do.
-  Near-white pixels (`--white 215`) count as objects, because a white rim or flash is white in both passes (without it the white parts of an explosion became holes), and small gaps inside objects are
-  filled from the plain colour key (`--close 12`). Without `--normal` the script falls back to `colorkey`. A few small scenery fragments can remain at the very end of an explosion.
+- **The keyer (`--keyer additive`, the default with `--normal`).** The transparency is computed from the green pass's own pixels, per pixel and softly; there is no mask shape, no morphology and
+  no filling of squares. Two earlier versions were tried and failed, both measured on real frames:
+  1. A plain hue or colour key (`chromakey`/`colorkey`). A goal explosion lights the whole screen, which turns the green background into a lighter, tinted green that no key tolerance matches, so the
+     glow is kept as **solid patches of stadium scenery above the words** (47% of one frame; the words looked chopped). `chromakey` also drops dark or green-tinted parts of cars and balls (about 65% of them).
+  2. A "smart" key with hard thresholds and a morphological fill. It removed the glow but cut **hard, blocky bites out of the words** next to explosions (square holes from the fill and from the
+     thresholds). It was removed from the script.
+  The additive key calls a pixel background when it is the key colour **plus added light**, i.e. no colour channel is darker than the key (with a small margin and a steep soft ramp). Real objects are darker than the key in some channel, so they stay, **including green cars**; near-white pixels and yellow/orange
+  flames (bright in both passes) are kept too; the glow wash becomes see-through. Small see-through gaps inside an object (a bright highlight on the ball) are filled with a smooth blur
+  limited to pixels the plain chroma key also calls non-background, so nothing grows into empty space.
+- **Colours come from the normal pass (`--normal`).** The green pass is lit with a little green: a lime car goes dark, flames turn red-orange and the purple glow turns teal once despilled (measured), so the matte takes each pixel's colour from the normal clip at the same frame. This changes colours only, never shapes, which is why `--shift` (the lag from `measure-lag.mjs`) is required.
 - **If a car is still partly keyed out,** check it in `check.png` and with `check-matte.mjs`; a car whose paint is almost exactly the screen's green is the hard case (tell the user: a different car paint is the fix).
 - `check.png`: top row normal and green pass, bottom row the matte over red and the composite. Look for: a red or
   green fringe around the car (raise `--blend`, keep despill), parts of the scene left in the matte, and a doubled car in

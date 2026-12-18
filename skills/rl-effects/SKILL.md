@@ -61,7 +61,7 @@ Turns "I want it to look like this" into a recipe that can be recorded and rende
 | `references/text-behind-car.md` | The lyrics-behind-the-car effect step by step, including timing and fonts. |
 | `scripts/make-matte.mjs` | Keys a green-screen recording into a transparent WebM, with a check image. |
 | `scripts/measure-lag.mjs` | Measures, to the frame, how far the green pass is behind the normal pass; feed it to `make-matte.mjs --shift`. |
-| `scripts/check-matte.mjs` | Checks that a matte's colours equal its normal clip's (catches ghostly balls and see-through cars). |
+| `scripts/check-matte.mjs` | Checks that a matte is lined up with its normal clip to the frame (catches ghosting and wrong clips). |
 | `scripts/embed-words.mjs` | Turns a transcript into the words file the text template reads. |
 | `scripts/build-text-montage.mjs` | Writes the composition for several clips, one lyric stream and a song with a fade-in, from a spec. |
 | `templates/text-behind/` | HyperFrames composition and lyric-card builder for the text-behind effect. |
