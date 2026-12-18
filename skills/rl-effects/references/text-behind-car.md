@@ -69,6 +69,7 @@ Cuts between clips are hard cuts. If you want them on the beat, choose the clip 
 - **Fast words join a card.** A card that would be on screen under `minShow` (0.45 s) takes the next quick words too (up to 3 words and `maxChars + 8`
   characters), revealed one by one, so fast passages show a short phrase instead of a flicker. On a 25 s excerpt of a fast song this took cards under
   0.4 s from 24 to 6. HyperFrames' craft check still warns about some three-word cards (it wants about a second); at the singer's pace that is not possible.
+- **Ad-libs and gibberish before the line.** Singers often mumble or ad-lib just before a line, and the transcriber turns it into words that are then spread evenly in time, pushing the real line early. Drop those words, and place the first real word by the beat: the following words of a sung line tend to come at a steady spacing (the Jocelyn Flores opening is about 0.45 s apart), so choose the vocal onsets that give that rhythm, not simply the strongest onset (the strongest one was the end of the gibberish).
 - **Check the word times before you build.** Whisper cannot place every word when singing is mixed with instruments, and then it spreads words
   **evenly** (a run of four or more words about 0.49 s apart is the sign). Those times are estimates and visibly miss the music. Plot the vocal-band
   energy (300-3400 Hz) against the word starts, and for such a stretch move each word to the nearest strong vocal onset within about 0.3 s, keeping the
@@ -76,11 +77,14 @@ Cuts between clips are hard cuts. If you want them on the beat, choose the clip 
   within a few milliseconds of the onsets and should be left alone.
 - **The goal explosion swallows the words.** In player view the goal explosion fills the screen for a moment. It is not green, so it is in the matte,
   which is above the text: the words showed only through gaps ("holes") in it. `build-text-montage.mjs` therefore switches the matte layer off
-  (`tl.set` on the matte's opacity) while the matte covers more than `look.hideMatteAbove` (default 0.25) of the frame, and the words are then on top.
+  while the matte covers more than `look.hideMatteAbove` (default 0.25) of the frame. It does not drop the whole matte: it keeps it inside a circle around the
+  ball and each car (their screen positions come from the clip's telemetry, `clips[].telemetry`), so the explosion goes under the words and the cars and ball stay in
+  front of them. An earlier version switched the whole matte off for those moments and the words then covered the cars and the ball. Without telemetry it falls back to that.
+  The generator also computes `mediaStart` for you from the telemetry (`anchor_t + lag - lead`, `lag` per clip, `lead` default 4); give `mediaStart` yourself for any other cut.
 - **Two passes must line up.** Each pass has its own start sync, and the green pass can fall back to a worse one than the normal pass (0.3 s apart was seen);
   then the matte is shifted against the picture. Run `node scripts/measure-lag.mjs <name>.mp4 <name>_green.mp4` (it compares how the pictures change from
   frame to frame) and put the result in the clip's `matteShift` in the spec. Near 0 means nothing to do; a weak-match warning means check by eye.
-- **Show the goal.** Record each goal with `pre:5, post:3` and trim to `mediaStart = anchor_t - 4`, `duration 5`: the goal lands 4 s in with a second of
+- **Show the goal (the default, not a rule).** Record each goal with `pre:5, post:3` and trim to `mediaStart = anchor_t + lag - 4`, `duration 5`: the goal lands 4 s in with a second of
   the explosion after it. `record_clip` now corrects its start sync with the camera's motion when the resume sync fails; before that, such clips
   were about a second behind the telemetry and were cut a second before the goal.
 

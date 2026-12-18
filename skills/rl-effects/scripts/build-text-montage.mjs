@@ -13,7 +13,12 @@
 // look.shift (seconds, default 0) moves every word later (positive) or earlier (negative); look.place "auto" (default) puts each
 // card at the height where the cars and ball cover it least, from the mattes; "center" keeps every card in the middle.
 // look.hideMatteAbove (default 0.25, 0 = never): while the matte covers more than this share of the frame (the goal explosion fills
-// the screen in player view and would swallow the words), the matte layer is switched off so the words stay readable on top.
+// the screen in player view and would swallow the words), the matte is cut down to circles around the cars and the ball (from the
+// telemetry; without it the whole matte is switched off) so the words stay readable on top and the cars and ball stay in front.
+// clips[].telemetry (path to the clip's .telemetry.json, optional) and clips[].lag (seconds the video shows events later than the
+// telemetry, from the sync probe; default 0) give two things: mediaStart when you leave it out, as anchor_t + lag - lead (lead,
+// default 4 s: the goal lands 4 s into the clip with the rest of the clip after it; set clips[].lead or mediaStart for another
+// cut), and the positions of the cars and ball, which keep the matte on while an explosion hides the rest of it.
 // clips[].matteShift (seconds, default 0, from measure-lag.mjs) starts the matte that much later in its file than the normal clip.
 // clips[].duration is in seconds and is also where the next clip starts; mediaStart trims into the clip.
 // audio.start is the song time (seconds) at the first frame. words.js must hold words relative to that
@@ -44,6 +49,19 @@ for (const c of clips) {
     process.exit(1);
   }
 }
+const specDir = dirname(specPath);
+const teles = clips.map((c) => {
+  if (!c.telemetry) return null;
+  if (!safe.test(c.telemetry) || c.telemetry.includes("..")) { console.error(`bad telemetry path: ${c.telemetry}`); process.exit(1); }
+  return JSON.parse(readFileSync(join(specDir, c.telemetry), "utf8"));
+});
+clips.forEach((c, i) => {
+  if (c.mediaStart == null) {
+    const anchor = c.anchorT ?? teles[i]?.replay?.anchor_t;
+    if (anchor == null) { console.error(`clip ${i + 1}: give mediaStart, anchorT or a telemetry file`); process.exit(1); }
+    c.mediaStart = Math.max(0, Math.round((anchor + (c.lag ?? 0) - (c.lead ?? 4)) * 1000) / 1000);
+  }
+});
 if (audio && (!safe.test(audio.src) || audio.src.includes("..") || !(audio.start >= 0))) {
   console.error("audio needs a relative src and start >= 0");
   process.exit(1);
@@ -99,6 +117,29 @@ function alphasFor(dir) {
   if (!alphaCache) alphaCache = clips.map((c) => matteAlpha(join(dir, c.matte)));
   return alphaCache;
 }
+// Circles (cx, cy, radius in output pixels) around the ball and the cars that are on screen, from the clip's telemetry,
+// for montage time T inside clip i. Null when the clip has no telemetry.
+function discsAt(i, T, start) {
+  const tel = teles[i];
+  if (!tel?.frames?.length) return null;
+  const c = clips[i];
+  const tt = T - start + c.mediaStart - (c.lag ?? 0);
+  const fr = tel.frames;
+  let lo = 0;
+  let hi = fr.length - 1;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (fr[mid].t < tt) lo = mid + 1; else hi = mid; }
+  const f = lo > 0 && Math.abs(fr[lo - 1].t - tt) < Math.abs(fr[lo].t - tt) ? fr[lo - 1] : fr[lo];
+  const out = [];
+  const add = (sc, grow) => {
+    if (!sc?.visible) return;
+    const rad = Math.max(sc.r ?? 0, sc.ry ?? 0) * grow;
+    if (!(rad > 0) || rad > W) return;
+    out.push([Math.round(sc.x * W), Math.round(sc.y * H), Math.max(40, Math.round(rad))]);
+  };
+  add(f.ball?.screen, 1.3);
+  (f.cars ?? []).forEach((car) => add(car.screen, 1.3));
+  return out;
+}
 // Montage-time intervals where a clip's matte covers more than look.hideMatteAbove of the frame for at least 0.1 s, padded by 0.1 s each side.
 function hideIntervals(dir) {
   if (!(look.hideMatteAbove > 0)) return [];
@@ -131,7 +172,14 @@ function hideIntervals(dir) {
     if (last && last[0] === iv[0] && iv[1] <= last[2] + 0.05) last[2] = Math.max(last[2], iv[2]);
     else merged.push([...iv]);
   }
-  return merged.map(([i, a, b]) => [i, r3(starts[i] + a), r3(starts[i] + b)]);
+  return merged.map(([i, a, b]) => {
+    const A = r3(starts[i] + a);
+    const B = r3(starts[i] + b);
+    if (!teles[i]) return [i, A, B, null];
+    const samples = [];
+    for (let T = A; T < B; T += 1 / 30) samples.push([r3(T), discsAt(i, T, starts[i])]);
+    return [i, A, B, samples];
+  });
 }
 function placeCards(dir) {
   const wordsFile = join(dir, "words.js");
@@ -192,7 +240,7 @@ function placeCards(dir) {
   return placed;
 }
 const hide = hideIntervals(dirname(specPath));
-if (hide.length) console.log("matte hidden while it covers most of the frame:", hide.map(([i, a, b]) => `clip ${i + 1} ${a}-${b}s`).join(", "));
+if (hide.length) console.log("matte cut down while it covers most of the frame:", hide.map(([i, a, b]) => `clip ${i + 1} ${a}-${b}s`).join(", "));
 let ys = null;
 if (look.place === "auto") {
   ys = placeCards(dirname(specPath));
@@ -236,9 +284,20 @@ ${audioTag}    </div>
         const els = RLFX.build(document.getElementById("lyrics"), cards, { width: ${W}, height: ${H}, color: LOOK.color, ys: YS });
         const tl = gsap.timeline({ paused: true });
         RLFX.animate(tl, cards, els, { style: LOOK.animate });
-        for (const [i, a, b] of HIDE) {
-          tl.set("#cars-" + i, { opacity: 0 }, a);
-          tl.set("#cars-" + i, { opacity: 1 }, b);
+        // While an explosion fills the frame the matte is cut down to circles around the cars and the ball (a mask that follows
+        // them from the telemetry); with no telemetry the whole matte is switched off for that stretch.
+        const mask = (discs) => discs.length
+          ? discs.map((d) => "radial-gradient(circle " + d[2] + "px at " + d[0] + "px " + d[1] + "px,#000 96%,transparent 100%)").join(",")
+          : "linear-gradient(transparent,transparent)";
+        for (const [i, a, b, samples] of HIDE) {
+          const el = "#cars-" + i;
+          if (samples) {
+            for (const [T, discs] of samples) { const m = mask(discs || []); tl.set(el, { css: { maskImage: m, webkitMaskImage: m } }, T); }
+            tl.set(el, { css: { maskImage: "none", webkitMaskImage: "none" } }, b);
+          } else {
+            tl.set(el, { opacity: 0 }, a);
+            tl.set(el, { opacity: 1 }, b);
+          }
         }
         window.__timelines["text-montage"] = tl;
       });
